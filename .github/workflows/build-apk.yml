@@ -13,28 +13,31 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
       - name: Build Debug APK
         run: |
+          set -e
           SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
-          BT=$(ls "$SDK/build-tools" | sort -V | tail -n1)
-          PLAT=$(ls "$SDK/platforms" | sort -V | tail -n1)
+          BT="$SDK/build-tools/35.0.0"
+          PLAT="$SDK/platforms/android-35/android.jar"
           mkdir -p build/gen build/obj build/dex build/apk
-          "$SDK/build-tools/$BT/aapt2" compile --dir app/src/main/res -o build/res.zip
-          "$SDK/build-tools/$BT/aapt2" link -o build/app-unsigned.apk \
-            -I "$SDK/platforms/$PLAT/android.jar" \
+          "$BT/aapt2" compile --dir app/src/main/res -o build/res.zip
+          "$BT/aapt2" link -o build/app-unsigned.apk \
+            -I "$PLAT" \
             --manifest app/src/main/AndroidManifest.xml \
             --java build/gen -R build/res.zip --auto-add-overlay
           find app/src/main/java build/gen -name "*.java" > build/sources.txt
           javac -encoding UTF-8 -source 17 -target 17 \
-            -cp "$SDK/platforms/$PLAT/android.jar" -d build/obj @build/sources.txt
-          "$SDK/build-tools/$BT/d8" --dex --output build/dex $(find build/obj -name "*.class")
+            -cp "$PLAT" -d build/obj @build/sources.txt
+          "$BT/d8" --dex --output build/dex $(find build/obj -name "*.class")
           (cd build/dex && zip -q -u ../app-unsigned.apk classes*.dex)
-          "$SDK/build-tools/$BT/zipalign" -f -p 4 build/app-unsigned.apk build/app-aligned.apk
+          "$BT/zipalign" -f -p 4 build/app-unsigned.apk build/app-aligned.apk
           KS="$RUNNER_TEMP/debug.keystore"
           keytool -genkeypair -v -keystore "$KS" -storepass android -alias androiddebugkey \
             -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=DoneysFlow,O=Doneys,C=IN"
-          "$SDK/build-tools/$BT/apksigner" sign --ks "$KS" --ks-pass pass:android \
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android \
             --key-pass pass:android --out build/Doneys-Flow-debug.apk build/app-aligned.apk
       - uses: actions/upload-artifact@v4
         with:
