@@ -110,17 +110,16 @@ public class EnquiryDialogs {
         final boolean isEdit = existing != null;
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        ScrollView sv = new ScrollView(act);
+        final ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 14));
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 28));
         sv.addView(form);
 
         final EditText etName = UiKit.input(act, "Customer full name",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         final EditText etPhone = UiKit.input(act, "Mobile number", InputType.TYPE_CLASS_PHONE);
 
-        // Car Model / Variant dropdown (synced with Vehicles tab) + manual fallback
         final Spinner spVehicle = new Spinner(act);
         spVehicle.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
         final EditText etModelCustom = UiKit.input(act, "Type car model / variant",
@@ -274,7 +273,6 @@ public class EnquiryDialogs {
         addField(act, form, "Customer Name *", etName);
         addField(act, form, "Phone Number *", etPhone);
 
-        // Car Model / Variant label + quick "+ Add Vehicle" action
         addFieldHeaderWithAction(act, p, form, "Car Model / Variant *", "+ Add Vehicle", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -343,6 +341,7 @@ public class EnquiryDialogs {
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
             public void onShow(DialogInterface dialog) {
+                UiKit.enableDialogKeyboardScroll(dlg, sv);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -397,10 +396,10 @@ public class EnquiryDialogs {
                                           final Enquiry e, final Runnable onSaved) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        ScrollView sv = new ScrollView(act);
+        final ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 14));
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 28));
         sv.addView(form);
 
         TextView head = new TextView(act);
@@ -493,6 +492,7 @@ public class EnquiryDialogs {
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
             public void onShow(DialogInterface dialog) {
+                UiKit.enableDialogKeyboardScroll(dlg, sv);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override

@@ -1,5 +1,6 @@
 package com.doneysflow.app;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,10 +13,13 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class UiKit {
@@ -127,6 +131,40 @@ public class UiKit {
                 return insets;
             }
         });
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void enableDialogKeyboardScroll(AlertDialog dlg, ScrollView sv) {
+        if (sv != null) {
+            sv.setSmoothScrollingEnabled(true);
+            sv.setNestedScrollingEnabled(true);
+            sv.setClipToPadding(false);
+        }
+        Window w = dlg != null ? dlg.getWindow() : null;
+        if (w == null) return;
+        w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            final View decor = w.getDecorView();
+            if (decor != null) {
+                final int baseL = decor.getPaddingLeft();
+                final int baseT = decor.getPaddingTop();
+                final int baseR = decor.getPaddingRight();
+                final int baseB = decor.getPaddingBottom();
+                decor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                    @Override
+                    public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                        android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                        v.setPadding(baseL, baseT, baseR, baseB + ime.bottom);
+                        return insets;
+                    }
+                });
+                decor.requestApplyInsets();
+            }
+        }
     }
 
     public static class ProfileIconView extends View {

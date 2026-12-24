@@ -6,16 +6,71 @@ import android.database.sqlite.SQLiteDatabase;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class CatalogStore {
     public static final String KIND_SOURCE = "source";
     public static final String KIND_FINANCE = "finance";
+    public static final String KIND_BRAND = "veh_brand";
+    private static final String PREFIX_MODEL = "veh_model:";
+    private static final String PREFIX_VARIANT = "veh_variant:";
+    private static final String META_SKODA_SEEDED = "skoda_catalog_seeded_v1";
 
     private static final String[] DEFAULT_SOURCES = {
             "Walk-in", "Phone Call", "Referral", "Showroom Event", "Website", "Existing Customer"
     };
     private static final String[] DEFAULT_FINANCE = {
             "Finance", "Cash", "Exchange + Finance", "Undecided"
+    };
+
+    private static final String[] SKODA_MODELS = {
+            "Kylaq", "Kushaq", "Slavia", "Kodiaq", "Kodiaq RS", "Octavia RS", "Superb"
+    };
+
+    private static final String[][] SKODA_VARIANTS = {
+            // Kylaq
+            {
+                    "Classic 1.0 TSI MT", "Classic+ 1.0 TSI MT", "Classic+ 1.0 TSI AT",
+                    "Signature 1.0 TSI MT", "Signature 1.0 TSI AT",
+                    "Signature+ 1.0 TSI MT", "Signature+ 1.0 TSI AT",
+                    "Sportline 1.0 TSI MT", "Sportline 1.0 TSI AT",
+                    "Prestige 1.0 TSI MT", "Prestige 1.0 TSI AT",
+                    "Prestige+ 1.0 TSI MT", "Prestige+ 1.0 TSI AT"
+            },
+            // Kushaq
+            {
+                    "Classic+ 1.0 TSI MT", "Classic+ 1.0 TSI AT",
+                    "Signature 1.0 TSI MT", "Signature 1.0 TSI AT",
+                    "Sportline 1.0 TSI MT", "Sportline 1.0 TSI AT",
+                    "Prestige 1.0 TSI MT", "Prestige 1.0 TSI AT", "Prestige 1.5 TSI DSG",
+                    "Monte Carlo 1.0 TSI AT", "Monte Carlo 1.5 TSI DSG"
+            },
+            // Slavia
+            {
+                    "Classic 1.0 TSI MT", "Classic+ 1.0 TSI MT", "Classic+ 1.0 TSI AT",
+                    "Signature 1.0 TSI MT", "Signature 1.0 TSI AT",
+                    "Sportline 1.0 TSI MT", "Sportline 1.0 TSI AT",
+                    "Prestige 1.0 TSI MT", "Prestige 1.0 TSI AT", "Prestige 1.5 TSI DSG",
+                    "Monte Carlo 1.0 TSI AT", "Monte Carlo 1.5 TSI DSG"
+            },
+            // Kodiaq
+            {
+                    "Lounge 2.0 TSI DSG (5-Seat)",
+                    "Sportline 2.0 TSI DSG (7-Seat)",
+                    "Selection L&K 2.0 TSI DSG (7-Seat)"
+            },
+            // Kodiaq RS
+            {
+                    "RS 2.0 TSI DSG (7-Seat)"
+            },
+            // Octavia RS
+            {
+                    "RS 2.0 TSI DSG"
+            },
+            // Superb
+            {
+                    "L&K 2.0 TSI DSG"
+            }
     };
 
     public static class Customer {
@@ -64,11 +119,79 @@ public class CatalogStore {
     public CatalogStore(UserDb db) {
         this.db = db;
         ensureDefaultOptions();
+        ensureSkodaSeeded();
+    }
+
+    public static String kindModels(String brand) {
+        return PREFIX_MODEL + keyNorm(brand);
+    }
+
+    public static String kindVariants(String brand, String model) {
+        return PREFIX_VARIANT + keyNorm(brand) + ":" + keyNorm(model);
+    }
+
+    private static String keyNorm(String s) {
+        return s == null ? "" : s.trim().toLowerCase(Locale.US);
     }
 
     private void ensureDefaultOptions() {
         seedKindIfNeeded(KIND_SOURCE, DEFAULT_SOURCES);
         seedKindIfNeeded(KIND_FINANCE, DEFAULT_FINANCE);
+    }
+
+    private void ensureSkodaSeeded() {
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        Cursor c = sqlDb.rawQuery("SELECT v FROM meta WHERE k = ? LIMIT 1", new String[]{META_SKODA_SEEDED});
+        boolean seeded = false;
+        try {
+            if (c.moveToFirst() && "1".equals(c.getString(0))) {
+                seeded = true;
+            }
+        } finally {
+            c.close();
+        }
+        if (seeded) return;
+
+        sqlDb.beginTransaction();
+        try {
+            insertOptionIfMissing(sqlDb, KIND_BRAND, "Skoda", 1);
+            String mKind = kindModels("Skoda");
+            for (int i = 0; i < SKODA_MODELS.length; i++) {
+                String model = SKODA_MODELS[i];
+                insertOptionIfMissing(sqlDb, mKind, model, i + 1);
+                String vKind = kindVariants("Skoda", model);
+                String[] vars = SKODA_VARIANTS[i];
+                for (int j = 0; j < vars.length; j++) {
+                    insertOptionIfMissing(sqlDb, vKind, vars[j], j + 1);
+                }
+            }
+            ContentValues mv = new ContentValues();
+            mv.put("k", META_SKODA_SEEDED);
+            mv.put("v", "1");
+            sqlDb.insertWithOnConflict("meta", null, mv, SQLiteDatabase.CONFLICT_REPLACE);
+            sqlDb.setTransactionSuccessful();
+        } finally {
+            sqlDb.endTransaction();
+        }
+    }
+
+    private void insertOptionIfMissing(SQLiteDatabase sqlDb, String kind, String label, int order) {
+        Cursor c = sqlDb.rawQuery(
+                "SELECT id FROM custom_options WHERE kind = ? AND LOWER(label) = LOWER(?) LIMIT 1",
+                new String[]{kind, label});
+        boolean exists = false;
+        try {
+            exists = c.moveToFirst();
+        } finally {
+            c.close();
+        }
+        if (!exists) {
+            ContentValues cv = new ContentValues();
+            cv.put("kind", kind);
+            cv.put("label", label);
+            cv.put("sort_order", order);
+            sqlDb.insert("custom_options", null, cv);
+        }
     }
 
     private void seedKindIfNeeded(String kind, String[] defaults) {
@@ -99,10 +222,48 @@ public class CatalogStore {
         }
     }
 
-    // ---- Custom Options (Source / Purchase Type) ----
+    // ---- Vehicle Brand / Model / Variant Dropdowns ----
+
+    public List<String> getBrands() {
+        ensureSkodaSeeded();
+        return getOptionLabels(KIND_BRAND);
+    }
+
+    public List<String> getModels(String brand) {
+        if (brand == null || brand.trim().isEmpty()) return new ArrayList<>();
+        return getOptionLabels(kindModels(brand));
+    }
+
+    public List<String> getVariants(String brand, String model) {
+        if (brand == null || brand.trim().isEmpty() || model == null || model.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        return getOptionLabels(kindVariants(brand, model));
+    }
+
+    public void ensureVehicleOptionExists(String brand, String model, String variant) {
+        String b = safe(brand);
+        String m = safe(model);
+        String v = safe(variant);
+        if (!b.isEmpty()) {
+            addOption(KIND_BRAND, b);
+            if (!m.isEmpty()) {
+                addOption(kindModels(b), m);
+                if (!v.isEmpty()) {
+                    addOption(kindVariants(b, m), v);
+                }
+            }
+        }
+    }
+
+    // ---- Custom Options (Source / Purchase Type / Brand / Model / Variant) ----
 
     public List<OptionItem> getOptions(String kind) {
-        ensureDefaultOptions();
+        if (KIND_SOURCE.equals(kind) || KIND_FINANCE.equals(kind)) {
+            ensureDefaultOptions();
+        } else if (KIND_BRAND.equals(kind)) {
+            ensureSkodaSeeded();
+        }
         List<OptionItem> list = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, kind, label, sort_order FROM custom_options WHERE kind = ? ORDER BY sort_order ASC, id ASC",
@@ -152,18 +313,75 @@ public class CatalogStore {
         String clean = safe(newLabel);
         if (clean.isEmpty()) return false;
         List<OptionItem> existing = getOptions(kind);
+        String oldLabel = "";
         for (OptionItem o : existing) {
+            if (o.id == id) oldLabel = o.label;
             if (o.id != id && o.label.equalsIgnoreCase(clean)) return false;
         }
-        ContentValues cv = new ContentValues();
-        cv.put("label", clean);
-        db.getWritableDatabase().update("custom_options", cv, "id = ?", new String[]{String.valueOf(id)});
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        sqlDb.beginTransaction();
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("label", clean);
+            sqlDb.update("custom_options", cv, "id = ?", new String[]{String.valueOf(id)});
+
+            if (!oldLabel.isEmpty() && !keyNorm(oldLabel).equals(keyNorm(clean))) {
+                if (KIND_BRAND.equals(kind)) {
+                    String oldM = kindModels(oldLabel);
+                    String newM = kindModels(clean);
+                    ContentValues mcv = new ContentValues();
+                    mcv.put("kind", newM);
+                    sqlDb.update("custom_options", mcv, "kind = ?", new String[]{oldM});
+
+                    String oldVPref = PREFIX_VARIANT + keyNorm(oldLabel) + ":";
+                    String newVPref = PREFIX_VARIANT + keyNorm(clean) + ":";
+                    migrateKindPrefix(sqlDb, oldVPref, newVPref);
+                } else if (kind.startsWith(PREFIX_MODEL)) {
+                    String brandKey = kind.substring(PREFIX_MODEL.length());
+                    String oldV = PREFIX_VARIANT + brandKey + ":" + keyNorm(oldLabel);
+                    String newV = PREFIX_VARIANT + brandKey + ":" + keyNorm(clean);
+                    ContentValues vcv = new ContentValues();
+                    vcv.put("kind", newV);
+                    sqlDb.update("custom_options", vcv, "kind = ?", new String[]{oldV});
+                }
+            }
+            sqlDb.setTransactionSuccessful();
+        } finally {
+            sqlDb.endTransaction();
+        }
         return true;
     }
 
+    private void migrateKindPrefix(SQLiteDatabase sqlDb, String oldPrefix, String newPrefix) {
+        List<Long> ids = new ArrayList<>();
+        List<String> newKinds = new ArrayList<>();
+        Cursor c = sqlDb.rawQuery(
+                "SELECT id, kind FROM custom_options WHERE kind LIKE ?",
+                new String[]{oldPrefix + "%"});
+        try {
+            while (c.moveToNext()) {
+                long rowId = c.getLong(0);
+                String k = c.getString(1);
+                if (k != null && k.startsWith(oldPrefix)) {
+                    ids.add(rowId);
+                    newKinds.add(newPrefix + k.substring(oldPrefix.length()));
+                }
+            }
+        } finally {
+            c.close();
+        }
+        for (int i = 0; i < ids.size(); i++) {
+            ContentValues cv = new ContentValues();
+            cv.put("kind", newKinds.get(i));
+            sqlDb.update("custom_options", cv, "id = ?", new String[]{String.valueOf(ids.get(i))});
+        }
+    }
+
     public boolean deleteOption(long id, String kind) {
-        List<OptionItem> existing = getOptions(kind);
-        if (existing.size() <= 1) return false;
+        boolean mustKeepOne = KIND_SOURCE.equals(kind) || KIND_FINANCE.equals(kind) || KIND_BRAND.equals(kind);
+        if (mustKeepOne && getOptions(kind).size() <= 1) {
+            return false;
+        }
         db.getWritableDatabase().delete("custom_options", "id = ?", new String[]{String.valueOf(id)});
         return true;
     }

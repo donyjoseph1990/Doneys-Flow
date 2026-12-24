@@ -11,6 +11,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -29,6 +30,9 @@ public class CatalogViews {
     public static final String[] VEH_FILTERS = {"All", "In Stock", "TD Ready", "Petrol", "Diesel", "EV / Hybrid", "CNG"};
     public static final String[] FUEL_LIST = {"Petrol", "Diesel", "CNG", "EV", "Hybrid"};
     public static final String[] STOCK_LIST = {"In Stock", "Booking Open", "Waitlist", "Out of Stock"};
+
+    private static final String OPT_CUSTOM = "Custom / Type manually...";
+    private static final String OPT_NONE = "None";
 
     public interface FilterCb {
         void onFilter(String f);
@@ -234,10 +238,10 @@ public class CatalogViews {
         final boolean isEdit = existing != null;
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        ScrollView sv = new ScrollView(act);
+        final ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 14));
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 24));
         sv.addView(form);
 
         final EditText etName = UiKit.input(act, "Customer full name",
@@ -272,6 +276,7 @@ public class CatalogViews {
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
             public void onShow(DialogInterface dialog) {
+                UiKit.enableDialogKeyboardScroll(dlg, sv);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -316,7 +321,7 @@ public class CatalogViews {
         body.addView(head);
 
         TextView sub = new TextView(act);
-        sub.setText("Added models & variants auto-appear in New Enquiry dropdown");
+        sub.setText("Skoda lineup preloaded — select Brand, Model & Variant from dropdowns");
         sub.setTextColor(p.subtext);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
         body.addView(sub, UiKit.fullWidthLp(act, 14));
@@ -373,7 +378,7 @@ public class CatalogViews {
             body.addView(emptyCard(act, p,
                     all.isEmpty() ? "No vehicles added yet" : "No matches for \"" + activeFilter + "\"",
                     all.isEmpty()
-                            ? "Add your showroom car models & variants here so you can select them quickly from the dropdown in New Enquiry."
+                            ? "Tap + Add Vehicle to pick Skoda models & variants from the dropdown (or add your own brands/models)."
                             : "Tap All or add a new vehicle model.",
                     "+ Add Vehicle",
                     new View.OnClickListener() {
@@ -500,36 +505,282 @@ public class CatalogViews {
         final boolean isEdit = existing != null;
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        ScrollView sv = new ScrollView(act);
+        final ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 14));
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 28));
         sv.addView(form);
 
-        final EditText etBrand = UiKit.input(act, "Brand (optional, e.g. Hyundai)",
+        final Spinner spBrand = new Spinner(act);
+        spBrand.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        final EditText etBrandCustom = UiKit.input(act, "Type brand name (e.g. Skoda)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        final EditText etModel = UiKit.input(act, "Model name (e.g. Creta)",
+
+        final Spinner spModel = new Spinner(act);
+        spModel.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        final EditText etModelCustom = UiKit.input(act, "Type model name (e.g. Kylaq)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        final EditText etVariant = UiKit.input(act, "Variant (e.g. SX(O) AT)",
+
+        final Spinner spVariant = new Spinner(act);
+        spVariant.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        final EditText etVariantCustom = UiKit.input(act, "Type variant (e.g. Signature+ 1.0 TSI AT)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+
         final Spinner spFuel = simpleSpinner(act, p, FUEL_LIST, isEdit ? existing.fuel : "Petrol");
-        final EditText etPrice = UiKit.input(act, "On-road price (optional, e.g. 16.5L)", InputType.TYPE_CLASS_TEXT);
+        final EditText etPrice = UiKit.input(act, "On-road price (optional, e.g. 14.5L)", InputType.TYPE_CLASS_TEXT);
         final Spinner spStock = simpleSpinner(act, p, STOCK_LIST, isEdit ? existing.stock : "In Stock");
         final EditText etNotes = UiKit.input(act, "Notes / offers (optional)", InputType.TYPE_CLASS_TEXT);
 
         if (isEdit) {
-            etBrand.setText(existing.brand);
-            etModel.setText(existing.model);
-            etVariant.setText(existing.variant);
             etPrice.setText(existing.price);
             etNotes.setText(existing.notes);
         }
 
+        final List<String> brandOpts = new ArrayList<>();
+        final List<String> modelOpts = new ArrayList<>();
+        final List<String> variantOpts = new ArrayList<>();
+
+        final String[] selBrandRef = {isEdit && !existing.brand.isEmpty() ? existing.brand : "Skoda"};
+        final String[] selModelRef = {isEdit ? existing.model : ""};
+        final String[] selVariantRef = {isEdit ? existing.variant : ""};
+        final boolean[] programmatic = {false};
+
+        final Runnable[] bindVariantsRef = new Runnable[1];
+        final Runnable[] bindModelsRef = new Runnable[1];
+        final Runnable[] bindBrandsRef = new Runnable[1];
+
+        bindVariantsRef[0] = new Runnable() {
+            @Override
+            public void run() {
+                String b = selBrandRef[0];
+                String m = selModelRef[0];
+                variantOpts.clear();
+                if (!b.isEmpty() && !m.isEmpty()) {
+                    variantOpts.addAll(catalog.getVariants(b, m));
+                }
+                variantOpts.add(OPT_NONE);
+                variantOpts.add(OPT_CUSTOM);
+
+                programmatic[0] = true;
+                bindListAdapter(act, p, spVariant, variantOpts);
+                int idx = indexOfIgnoreCase(variantOpts, selVariantRef[0]);
+                if (idx >= 0 && !OPT_CUSTOM.equals(variantOpts.get(idx))) {
+                    spVariant.setSelection(idx);
+                    etVariantCustom.setVisibility(View.GONE);
+                } else if (!selVariantRef[0].isEmpty()) {
+                    spVariant.setSelection(variantOpts.size() - 1);
+                    etVariantCustom.setVisibility(View.VISIBLE);
+                    etVariantCustom.setText(selVariantRef[0]);
+                } else if (isEdit && existing.variant.isEmpty() && m.equalsIgnoreCase(existing.model)) {
+                    int noneIdx = indexOfIgnoreCase(variantOpts, OPT_NONE);
+                    spVariant.setSelection(noneIdx >= 0 ? noneIdx : 0);
+                    etVariantCustom.setVisibility(View.GONE);
+                } else {
+                    spVariant.setSelection(0);
+                    if (variantOpts.size() > 2) {
+                        selVariantRef[0] = variantOpts.get(0);
+                    }
+                    etVariantCustom.setVisibility(View.GONE);
+                }
+                programmatic[0] = false;
+            }
+        };
+
+        bindModelsRef[0] = new Runnable() {
+            @Override
+            public void run() {
+                String b = selBrandRef[0];
+                modelOpts.clear();
+                if (!b.isEmpty()) {
+                    modelOpts.addAll(catalog.getModels(b));
+                }
+                modelOpts.add(OPT_CUSTOM);
+
+                programmatic[0] = true;
+                bindListAdapter(act, p, spModel, modelOpts);
+                if (modelOpts.size() == 1) {
+                    spModel.setSelection(0);
+                    etModelCustom.setVisibility(View.VISIBLE);
+                    if (!selModelRef[0].isEmpty()) etModelCustom.setText(selModelRef[0]);
+                } else {
+                    int idx = indexOfIgnoreCase(modelOpts, selModelRef[0]);
+                    if (idx >= 0 && !OPT_CUSTOM.equals(modelOpts.get(idx))) {
+                        spModel.setSelection(idx);
+                        etModelCustom.setVisibility(View.GONE);
+                    } else if (!selModelRef[0].isEmpty()) {
+                        spModel.setSelection(modelOpts.size() - 1);
+                        etModelCustom.setVisibility(View.VISIBLE);
+                        etModelCustom.setText(selModelRef[0]);
+                    } else {
+                        spModel.setSelection(0);
+                        selModelRef[0] = modelOpts.get(0);
+                        etModelCustom.setVisibility(View.GONE);
+                    }
+                }
+                programmatic[0] = false;
+                bindVariantsRef[0].run();
+            }
+        };
+
+        bindBrandsRef[0] = new Runnable() {
+            @Override
+            public void run() {
+                brandOpts.clear();
+                brandOpts.addAll(catalog.getBrands());
+                brandOpts.add(OPT_CUSTOM);
+
+                programmatic[0] = true;
+                bindListAdapter(act, p, spBrand, brandOpts);
+                int idx = indexOfIgnoreCase(brandOpts, selBrandRef[0]);
+                if (idx >= 0 && !OPT_CUSTOM.equals(brandOpts.get(idx))) {
+                    spBrand.setSelection(idx);
+                    etBrandCustom.setVisibility(View.GONE);
+                } else if (!selBrandRef[0].isEmpty() && brandOpts.size() > 1 && isEdit) {
+                    spBrand.setSelection(brandOpts.size() - 1);
+                    etBrandCustom.setVisibility(View.VISIBLE);
+                    etBrandCustom.setText(selBrandRef[0]);
+                } else if (brandOpts.size() > 1) {
+                    spBrand.setSelection(0);
+                    selBrandRef[0] = brandOpts.get(0);
+                    etBrandCustom.setVisibility(View.GONE);
+                } else {
+                    spBrand.setSelection(0);
+                    etBrandCustom.setVisibility(View.VISIBLE);
+                }
+                programmatic[0] = false;
+                bindModelsRef[0].run();
+            }
+        };
+
+        spBrand.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (programmatic[0] || pos < 0 || pos >= brandOpts.size()) return;
+                String chosen = brandOpts.get(pos);
+                if (OPT_CUSTOM.equals(chosen)) {
+                    etBrandCustom.setVisibility(View.VISIBLE);
+                    selBrandRef[0] = etBrandCustom.getText().toString().trim();
+                } else {
+                    etBrandCustom.setVisibility(View.GONE);
+                    if (!chosen.equalsIgnoreCase(selBrandRef[0])) {
+                        selBrandRef[0] = chosen;
+                        selModelRef[0] = "";
+                        selVariantRef[0] = "";
+                        bindModelsRef[0].run();
+                    }
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+
+        spModel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (programmatic[0] || pos < 0 || pos >= modelOpts.size()) return;
+                String chosen = modelOpts.get(pos);
+                if (OPT_CUSTOM.equals(chosen)) {
+                    etModelCustom.setVisibility(View.VISIBLE);
+                    selModelRef[0] = etModelCustom.getText().toString().trim();
+                } else {
+                    etModelCustom.setVisibility(View.GONE);
+                    if (!chosen.equalsIgnoreCase(selModelRef[0])) {
+                        selModelRef[0] = chosen;
+                        selVariantRef[0] = "";
+                        bindVariantsRef[0].run();
+                    }
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+
+        spVariant.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (programmatic[0] || pos < 0 || pos >= variantOpts.size()) return;
+                String chosen = variantOpts.get(pos);
+                if (OPT_CUSTOM.equals(chosen)) {
+                    etVariantCustom.setVisibility(View.VISIBLE);
+                } else {
+                    etVariantCustom.setVisibility(View.GONE);
+                    selVariantRef[0] = OPT_NONE.equals(chosen) ? "" : chosen;
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+
+        bindBrandsRef[0].run();
+
         final boolean[] tdRef = {!isEdit || existing.tdAvailable};
 
-        addField(act, form, "Brand", etBrand);
-        addField(act, form, "Model Name *", etModel);
-        addField(act, form, "Variant", etVariant);
+        addHeaderWithAction(act, p, form, "Brand", "Add / Edit", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showManageOptionsDialog(act, catalog, CatalogStore.KIND_BRAND, "Manage Brands", new Runnable() {
+                    @Override
+                    public void run() {
+                        bindBrandsRef[0].run();
+                    }
+                });
+            }
+        });
+        form.addView(spBrand, UiKit.fullWidthLp(act, 6));
+        form.addView(etBrandCustom, UiKit.fullWidthLp(act, 2));
+
+        addHeaderWithAction(act, p, form, "Model Name *", "Add / Edit", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String curBrand = resolveSpinnerText(spBrand, etBrandCustom);
+                if (curBrand.isEmpty()) {
+                    Toast.makeText(act, "Select or type a Brand first", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                catalog.addOption(CatalogStore.KIND_BRAND, curBrand);
+                selBrandRef[0] = curBrand;
+                showManageOptionsDialog(act, catalog, CatalogStore.kindModels(curBrand),
+                        curBrand + " Models", new Runnable() {
+                            @Override
+                            public void run() {
+                                bindModelsRef[0].run();
+                            }
+                        });
+            }
+        });
+        form.addView(spModel, UiKit.fullWidthLp(act, 6));
+        form.addView(etModelCustom, UiKit.fullWidthLp(act, 2));
+
+        addHeaderWithAction(act, p, form, "Variant", "Add / Edit", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String curBrand = resolveSpinnerText(spBrand, etBrandCustom);
+                String curModel = resolveSpinnerText(spModel, etModelCustom);
+                if (curBrand.isEmpty() || curModel.isEmpty()) {
+                    Toast.makeText(act, "Select Brand & Model first", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                catalog.ensureVehicleOptionExists(curBrand, curModel, "");
+                selBrandRef[0] = curBrand;
+                selModelRef[0] = curModel;
+                showManageOptionsDialog(act, catalog, CatalogStore.kindVariants(curBrand, curModel),
+                        curModel + " Variants", new Runnable() {
+                            @Override
+                            public void run() {
+                                bindVariantsRef[0].run();
+                            }
+                        });
+            }
+        });
+        form.addView(spVariant, UiKit.fullWidthLp(act, 6));
+        form.addView(etVariantCustom, UiKit.fullWidthLp(act, 2));
+
         addField(act, form, "Fuel Type", spFuel);
         addField(act, form, "On-Road Price", etPrice);
         addField(act, form, "Stock Status", spStock);
@@ -553,19 +804,25 @@ public class CatalogViews {
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
             public void onShow(DialogInterface dialog) {
+                UiKit.enableDialogKeyboardScroll(dlg, sv);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        String model = etModel.getText().toString().trim();
+                        String brand = resolveSpinnerText(spBrand, etBrandCustom);
+                        String model = resolveSpinnerText(spModel, etModelCustom);
+                        String variant = resolveSpinnerText(spVariant, etVariantCustom);
+                        if (OPT_NONE.equals(variant)) variant = "";
                         if (model.isEmpty()) {
-                            Toast.makeText(act, "Enter Model Name", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(act, "Select or enter Model Name", Toast.LENGTH_SHORT).show();
                             return;
                         }
+                        catalog.ensureVehicleOptionExists(brand, model, variant);
+
                         CatalogStore.Vehicle veh = isEdit ? existing : new CatalogStore.Vehicle();
-                        veh.brand = etBrand.getText().toString().trim();
+                        veh.brand = brand;
                         veh.model = model;
-                        veh.variant = etVariant.getText().toString().trim();
+                        veh.variant = variant;
                         veh.fuel = FUEL_LIST[spFuel.getSelectedItemPosition()];
                         veh.price = etPrice.getText().toString().trim();
                         veh.stock = STOCK_LIST[spStock.getSelectedItemPosition()];
@@ -580,6 +837,25 @@ public class CatalogViews {
             }
         });
         dlg.show();
+    }
+
+    private static String resolveSpinnerText(Spinner sp, EditText customField) {
+        if (sp.getSelectedItem() == null) {
+            return customField.getText().toString().trim();
+        }
+        String sel = sp.getSelectedItem().toString().trim();
+        if (OPT_CUSTOM.equals(sel)) {
+            return customField.getText().toString().trim();
+        }
+        return sel;
+    }
+
+    private static int indexOfIgnoreCase(List<String> list, String target) {
+        if (target == null || target.trim().isEmpty()) return -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).equalsIgnoreCase(target.trim())) return i;
+        }
+        return -1;
     }
 
     private static void bindSingleTdRow(final Activity act, final ThemeEngine.Palette p,
@@ -602,17 +878,17 @@ public class CatalogViews {
                 }));
     }
 
-    // ---- MANAGE SOURCES & PURCHASE TYPES DIALOG ----
+    // ---- MANAGE OPTIONS DIALOG (Sources, Purchase Types, Brands, Models, Variants) ----
 
     public static void showManageOptionsDialog(final Activity act, final CatalogStore catalog,
                                                final String kind, final String title,
                                                final Runnable onChanged) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        ScrollView sv = new ScrollView(act);
+        final ScrollView sv = new ScrollView(act);
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 12), UiKit.dp(act, 16), UiKit.dp(act, 12));
+        root.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 12), UiKit.dp(act, 16), UiKit.dp(act, 20));
         sv.addView(root);
 
         LinearLayout addRow = new LinearLayout(act);
@@ -639,6 +915,15 @@ public class CatalogViews {
             public void run() {
                 listBox.removeAllViews();
                 List<CatalogStore.OptionItem> items = catalog.getOptions(kind);
+                if (items.isEmpty()) {
+                    TextView empty = new TextView(act);
+                    empty.setText("No saved items yet. Add one above.");
+                    empty.setTextColor(p.subtext);
+                    empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    empty.setPadding(UiKit.dp(act, 6), UiKit.dp(act, 10), UiKit.dp(act, 6), UiKit.dp(act, 10));
+                    listBox.addView(empty);
+                    return;
+                }
                 for (final CatalogStore.OptionItem item : items) {
                     LinearLayout row = new LinearLayout(act);
                     row.setOrientation(LinearLayout.HORIZONTAL);
@@ -710,6 +995,7 @@ public class CatalogViews {
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
             public void onShow(DialogInterface dialog) {
+                UiKit.enableDialogKeyboardScroll(dlg, sv);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
             }
         });
@@ -738,6 +1024,7 @@ public class CatalogViews {
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
             public void onShow(DialogInterface dialog) {
+                UiKit.enableDialogKeyboardScroll(dlg, null);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
                 dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -756,7 +1043,63 @@ public class CatalogViews {
         dlg.show();
     }
 
-    // ---- Shared Small Helpers ----
+    // ---- Shared Helpers ----
+
+    private static void addHeaderWithAction(Activity act, ThemeEngine.Palette p, LinearLayout parent,
+                                            String label, String actionLabel, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = UiKit.dp(act, 10);
+        rLp.bottomMargin = UiKit.dp(act, 4);
+
+        TextView lbl = new TextView(act);
+        lbl.setText(label);
+        lbl.setTextColor(p.subtext);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView btn = new TextView(act);
+        btn.setText(actionLabel);
+        btn.setTextColor(p.accent);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 3), UiKit.dp(act, 9), UiKit.dp(act, 3));
+        btn.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 999)));
+        btn.setOnClickListener(click);
+        row.addView(btn);
+
+        parent.addView(row, rLp);
+    }
+
+    private static void bindListAdapter(Activity act, final ThemeEngine.Palette p, Spinner sp, List<String> items) {
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(act, android.R.layout.simple_spinner_item,
+                new ArrayList<String>(items)) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(position, convertView, parent);
+                tv.setTextColor(p.text);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setPadding(UiKit.dp(getContext(), 12), UiKit.dp(getContext(), 11),
+                        UiKit.dp(getContext(), 12), UiKit.dp(getContext(), 11));
+                return tv;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getDropDownView(position, convertView, parent);
+                tv.setTextColor(p.text);
+                tv.setBackgroundColor(p.card);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setPadding(UiKit.dp(getContext(), 14), UiKit.dp(getContext(), 12),
+                        UiKit.dp(getContext(), 14), UiKit.dp(getContext(), 12));
+                return tv;
+            }
+        };
+        sp.setAdapter(ad);
+    }
 
     private static LinearLayout emptyCard(Activity act, ThemeEngine.Palette p, String title,
                                           String desc, String ctaText, View.OnClickListener click) {
@@ -819,36 +1162,12 @@ public class CatalogViews {
 
     private static Spinner simpleSpinner(Activity act, final ThemeEngine.Palette p, String[] items, String sel) {
         Spinner sp = new Spinner(act);
-        ArrayAdapter<String> ad = new ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, items) {
-            @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                TextView tv = (TextView) super.getView(position, convertView, parent);
-                tv.setTextColor(p.text);
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-                tv.setPadding(UiKit.dp(getContext(), 12), UiKit.dp(getContext(), 11),
-                        UiKit.dp(getContext(), 12), UiKit.dp(getContext(), 11));
-                return tv;
-            }
-
-            @Override
-            public View getDropDownView(int position, View convertView, ViewGroup parent) {
-                TextView tv = (TextView) super.getDropDownView(position, convertView, parent);
-                tv.setTextColor(p.text);
-                tv.setBackgroundColor(p.card);
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-                tv.setPadding(UiKit.dp(getContext(), 14), UiKit.dp(getContext(), 12),
-                        UiKit.dp(getContext(), 14), UiKit.dp(getContext(), 12));
-                return tv;
-            }
-        };
-        sp.setAdapter(ad);
         sp.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
-        for (int i = 0; i < items.length; i++) {
-            if (items[i].equalsIgnoreCase(sel)) {
-                sp.setSelection(i);
-                break;
-            }
-        }
+        List<String> list = new ArrayList<>();
+        for (String s : items) list.add(s);
+        bindListAdapter(act, p, sp, list);
+        int idx = indexOfIgnoreCase(list, sel);
+        if (idx >= 0) sp.setSelection(idx);
         return sp;
     }
 
