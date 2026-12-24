@@ -35,13 +35,71 @@ jobs:
           echo "VN=${VN}" >> "$GITHUB_ENV"
 
           rm -rf build
-          mkdir -p build/gen build/obj build/dex build/apk keystore
+          mkdir -p build/gen build/obj build/dex build/apk build/res keystore
+          cp -r app/src/main/res/* build/res/
+
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
+          fi
+
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+
+          src_path = None
+          for p in ("assets/app_icon.png", "assets/app_icon.jpg", "assets/app_icon.jpeg"):
+              if os.path.isfile(p):
+                  src_path = p
+                  break
+
+          if src_path:
+              im = Image.open(src_path).convert("RGBA")
+          else:
+              im = Image.new("RGBA", (512, 512), (6, 11, 22, 255))
+
+          w, h = im.size
+          side = min(w, h)
+          im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
+          bg_px = im.getpixel((min(4, side - 1), min(4, side - 1)))
+          bg_hex = "#{:02X}{:02X}{:02X}".format(bg_px[0], bg_px[1], bg_px[2])
+          LANCZOS = getattr(Image, "Resampling", Image).LANCZOS
+
+          for folder, px in (
+              ("mipmap-mdpi", 48),
+              ("mipmap-hdpi", 72),
+              ("mipmap-xhdpi", 96),
+              ("mipmap-xxhdpi", 144),
+              ("mipmap-xxxhdpi", 192),
+          ):
+              d = os.path.join("build/res", folder)
+              os.makedirs(d, exist_ok=True)
+              resized = im.resize((px, px), LANCZOS)
+              resized.save(os.path.join(d, "ic_launcher.png"))
+              resized.save(os.path.join(d, "ic_launcher_round.png"))
+
+          fg = Image.new("RGBA", (432, 432), (bg_px[0], bg_px[1], bg_px[2], 0))
+          inner = im.resize((332, 332), LANCZOS)
+          fg.paste(inner, (50, 50), inner)
+          fg.save("build/res/mipmap-xxxhdpi/ic_launcher_foreground.png")
+
+          os.makedirs("build/res/values", exist_ok=True)
+          with open("build/res/values/ic_launcher_background.xml", "w") as f:
+              f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">{bg_hex}</color>\n</resources>\n')
+
+          os.makedirs("build/res/mipmap-anydpi-v26", exist_ok=True)
+          adaptive = '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background" />\n    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n</adaptive-icon>\n'
+          with open("build/res/mipmap-anydpi-v26/ic_launcher.xml", "w") as f:
+              f.write(adaptive)
+          with open("build/res/mipmap-anydpi-v26/ic_launcher_round.xml", "w") as f:
+              f.write(adaptive)
+          print("Icons generated from:", src_path or "fallback", "bg:", bg_hex)
+          PY
 
           sed -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"${VC}\"/" \
               -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"${VN}\"/" \
               app/src/main/AndroidManifest.xml > build/AndroidManifest.xml
 
-          "$BT/aapt2" compile --dir app/src/main/res -o build/res.zip
+          "$BT/aapt2" compile --dir build/res -o build/res.zip
           "$BT/aapt2" link \
             -o build/app-unsigned.apk \
             -I "$PLAT" \
