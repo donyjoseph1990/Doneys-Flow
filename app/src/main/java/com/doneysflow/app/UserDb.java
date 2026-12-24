@@ -53,6 +53,23 @@ public class UserDb extends SQLiteOpenHelper {
         }
     }
 
+    public void updateUserProfile(String oldPhone, String newName, String newPhone, String newEmail) {
+        SQLiteDatabase d = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("name", newName.trim());
+        cv.put("phone", newPhone.trim());
+        cv.put("email", newEmail.trim().toLowerCase());
+        int rows = 0;
+        if (oldPhone != null && !oldPhone.trim().isEmpty()) {
+            rows = d.update("users", cv, "phone = ?", new String[]{oldPhone.trim()});
+        }
+        if (rows == 0) {
+            cv.put("created_at", System.currentTimeMillis());
+            d.insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+        saveSession(newName, newPhone, newEmail);
+    }
+
     public void saveSession(String name, String phone, String email) {
         SharedPreferences sp = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         sp.edit()

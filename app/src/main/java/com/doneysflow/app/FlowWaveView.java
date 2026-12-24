@@ -16,11 +16,16 @@ public class FlowWaveView extends View {
     private final Paint paintSecondary = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path1 = new Path();
     private final Path path2 = new Path();
+    private final int c1;
+    private final int c2;
     private float phase = 0f;
     private ValueAnimator waveAnimator;
 
     public FlowWaveView(Context ctx) {
         super(ctx);
+        ThemeEngine.Palette p = ThemeEngine.current(ctx);
+        this.c1 = p.accent;
+        this.c2 = p.accent2;
         float d = ctx.getResources().getDisplayMetrics().density;
         paintPrimary.setStyle(Paint.Style.STROKE);
         paintPrimary.setStrokeWidth(3f * d);
@@ -66,12 +71,12 @@ public class FlowWaveView extends View {
         if (w > 0) {
             paintPrimary.setShader(new LinearGradient(
                     0, 0, w, 0,
-                    new int[]{Color.TRANSPARENT, Color.parseColor("#38BDF8"), Color.parseColor("#818CF8"), Color.TRANSPARENT},
+                    new int[]{Color.TRANSPARENT, c1, c2, Color.TRANSPARENT},
                     new float[]{0f, 0.35f, 0.65f, 1f},
                     Shader.TileMode.CLAMP));
             paintSecondary.setShader(new LinearGradient(
                     0, 0, w, 0,
-                    new int[]{Color.TRANSPARENT, Color.parseColor("#60A5FA"), Color.parseColor("#22D3EE"), Color.TRANSPARENT},
+                    new int[]{Color.TRANSPARENT, c2, c1, Color.TRANSPARENT},
                     new float[]{0f, 0.3f, 0.7f, 1f},
                     Shader.TileMode.CLAMP));
         }

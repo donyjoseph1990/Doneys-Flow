@@ -1,7 +1,6 @@
 package com.doneysflow.app;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -25,9 +24,11 @@ public class AuthView {
     private boolean isRegister = true;
 
     public View build(final Context ctx, final UserDb db, final Listener listener) {
+        final ThemeEngine.Palette p = ThemeEngine.current(ctx);
+
         ScrollView scroll = new ScrollView(ctx);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(UiKit.COL_BG);
+        scroll.setBackgroundColor(p.bg);
 
         LinearLayout outer = new LinearLayout(ctx);
         outer.setOrientation(LinearLayout.VERTICAL);
@@ -37,7 +38,7 @@ public class AuthView {
 
         TextView logo = new TextView(ctx);
         logo.setText("flow");
-        logo.setTextColor(UiKit.COL_CYAN);
+        logo.setTextColor(p.accent);
         logo.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42f);
         logo.setLetterSpacing(0.1f);
@@ -46,7 +47,7 @@ public class AuthView {
 
         TextView sub = new TextView(ctx);
         sub.setText("Doney's Flow • Showroom Workspace");
-        sub.setTextColor(UiKit.COL_SUBTEXT);
+        sub.setTextColor(p.subtext);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
@@ -58,14 +59,14 @@ public class AuthView {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(UiKit.dp(ctx, 20), UiKit.dp(ctx, 22), UiKit.dp(ctx, 20), UiKit.dp(ctx, 24));
-        card.setBackground(UiKit.roundedRect(UiKit.COL_CARD, UiKit.COL_BORDER, UiKit.dp(ctx, 1), UiKit.dp(ctx, 22)));
+        card.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(ctx, 1), UiKit.dp(ctx, 22)));
         outer.addView(card, UiKit.fullWidthLp(ctx, 0));
 
         LinearLayout tabBar = new LinearLayout(ctx);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         int p4 = UiKit.dp(ctx, 4);
         tabBar.setPadding(p4, p4, p4, p4);
-        tabBar.setBackground(UiKit.roundedRect(UiKit.COL_INPUT_BG, UiKit.COL_INPUT_BORDER, UiKit.dp(ctx, 1), UiKit.dp(ctx, 14)));
+        tabBar.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(ctx, 1), UiKit.dp(ctx, 14)));
         card.addView(tabBar, UiKit.fullWidthLp(ctx, 20));
 
         final TextView tabReg = UiKit.tabItem(ctx, "Register");
@@ -74,13 +75,13 @@ public class AuthView {
         tabBar.addView(tabLog, new LinearLayout.LayoutParams(0, UiKit.dp(ctx, 40), 1f));
 
         final TextView tvTitle = new TextView(ctx);
-        tvTitle.setTextColor(UiKit.COL_TEXT);
+        tvTitle.setTextColor(p.text);
         tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
         card.addView(tvTitle);
 
         final TextView tvDesc = new TextView(ctx);
-        tvDesc.setTextColor(UiKit.COL_SUBTEXT);
+        tvDesc.setTextColor(p.subtext);
         tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         LinearLayout.LayoutParams dLp = UiKit.fullWidthLp(ctx, 18);
         dLp.topMargin = UiKit.dp(ctx, 4);
@@ -98,12 +99,12 @@ public class AuthView {
         LinearLayout phoneRow = new LinearLayout(ctx);
         phoneRow.setOrientation(LinearLayout.HORIZONTAL);
         phoneRow.setGravity(Gravity.CENTER_VERTICAL);
-        phoneRow.setBackground(UiKit.roundedRect(UiKit.COL_INPUT_BG, UiKit.COL_INPUT_BORDER, UiKit.dp(ctx, 1), UiKit.dp(ctx, 14)));
+        phoneRow.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(ctx, 1), UiKit.dp(ctx, 14)));
         phoneRow.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 2), UiKit.dp(ctx, 12), UiKit.dp(ctx, 2));
 
         final EditText etCode = new EditText(ctx);
         etCode.setText("+91");
-        etCode.setTextColor(UiKit.COL_CYAN);
+        etCode.setTextColor(p.accent);
         etCode.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         etCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         etCode.setBackground(null);
@@ -113,15 +114,15 @@ public class AuthView {
         phoneRow.addView(etCode, new LinearLayout.LayoutParams(UiKit.dp(ctx, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         View sep = new View(ctx);
-        sep.setBackgroundColor(UiKit.COL_INPUT_BORDER);
+        sep.setBackgroundColor(p.inputBorder);
         LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 1), UiKit.dp(ctx, 22));
         sepLp.rightMargin = UiKit.dp(ctx, 10);
         phoneRow.addView(sep, sepLp);
 
         final EditText etPhone = new EditText(ctx);
         etPhone.setHint("Mobile number");
-        etPhone.setHintTextColor(Color.parseColor("#475569"));
-        etPhone.setTextColor(UiKit.COL_TEXT);
+        etPhone.setHintTextColor(p.muted);
+        etPhone.setTextColor(p.text);
         etPhone.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         etPhone.setBackground(null);
         etPhone.setInputType(InputType.TYPE_CLASS_PHONE);
@@ -137,12 +138,12 @@ public class AuthView {
 
         TextView tvNote = new TextView(ctx);
         tvNote.setText("Email is used only for Doney's Flow app & user-related mails.");
-        tvNote.setTextColor(UiKit.COL_MUTED);
+        tvNote.setTextColor(p.muted);
         tvNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         card.addView(tvNote, UiKit.fullWidthLp(ctx, 14));
 
         final TextView tvErr = new TextView(ctx);
-        tvErr.setTextColor(UiKit.COL_ERR);
+        tvErr.setTextColor(p.err);
         tvErr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tvErr.setVisibility(View.GONE);
         card.addView(tvErr, UiKit.fullWidthLp(ctx, 12));
@@ -221,7 +222,7 @@ public class AuthView {
                 } else {
                     String savedName = db.findUserName(fullPhone, email);
                     if (savedName == null) {
-                        tvErr.setText("Account not found. Please switch to Register to create one.");
+                        tvErr.setText("Account not found. Switch to Register to create one.");
                         tvErr.setVisibility(View.VISIBLE);
                         return;
                     }

@@ -3,6 +3,8 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,21 +22,30 @@ jobs:
         with:
           path: keystore/doneys-flow.jks
           key: doneys-flow-keystore-v1
-      - name: Build & Verify APK
+      - name: Build, Sign & Verify APK
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BT="$SDK/build-tools/35.0.0"
           PLAT="$SDK/platforms/android-35/android.jar"
 
+          VC=$((GITHUB_RUN_NUMBER + 10))
+          VN="1.0.${GITHUB_RUN_NUMBER}"
+          echo "VC=${VC}" >> "$GITHUB_ENV"
+          echo "VN=${VN}" >> "$GITHUB_ENV"
+
           rm -rf build
           mkdir -p build/gen build/obj build/dex build/apk keystore
+
+          sed -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"${VC}\"/" \
+              -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"${VN}\"/" \
+              app/src/main/AndroidManifest.xml > build/AndroidManifest.xml
 
           "$BT/aapt2" compile --dir app/src/main/res -o build/res.zip
           "$BT/aapt2" link \
             -o build/app-unsigned.apk \
             -I "$PLAT" \
-            --manifest app/src/main/AndroidManifest.xml \
+            --manifest build/AndroidManifest.xml \
             --java build/gen \
             --auto-add-overlay \
             build/res.zip
@@ -68,7 +79,20 @@ jobs:
             build/app-aligned.apk
 
           "$BT/apksigner" verify --verbose build/apk/Doneys-Flow.apk
-          ls -lh build/apk/Doneys-Flow.apk
+
+          printf '{"versionCode":%s,"versionName":"%s","apkUrl":"https://github.com/%s/releases/download/latest/Doneys-Flow.apk","notes":"Doney'\''s Flow v%s (Build %s)"}\n' \
+            "$VC" "$VN" "$GITHUB_REPOSITORY" "$VN" "$VC" > build/apk/update.json
+          cat build/apk/update.json
+      - name: Publish Latest Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest build/apk/Doneys-Flow.apk build/apk/update.json --clobber
+            gh release edit latest --title "Doney's Flow v${VN}" --notes "Build ${VC}"
+          else
+            gh release create latest build/apk/Doneys-Flow.apk build/apk/update.json --title "Doney's Flow v${VN}" --notes "Build ${VC}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Doneys-Flow-APK

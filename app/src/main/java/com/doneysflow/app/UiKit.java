@@ -1,7 +1,10 @@
 package com.doneysflow.app;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -16,18 +19,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class UiKit {
-    public static final int COL_BG = Color.parseColor("#090D16");
-    public static final int COL_CARD = Color.parseColor("#111827");
-    public static final int COL_BORDER = Color.parseColor("#1F2D45");
-    public static final int COL_INPUT_BG = Color.parseColor("#0B1220");
-    public static final int COL_INPUT_BORDER = Color.parseColor("#25334D");
-    public static final int COL_CYAN = Color.parseColor("#38BDF8");
-    public static final int COL_BLUE = Color.parseColor("#2563EB");
-    public static final int COL_TEXT = Color.parseColor("#F8FAFC");
-    public static final int COL_SUBTEXT = Color.parseColor("#94A3B8");
-    public static final int COL_MUTED = Color.parseColor("#64748B");
-    public static final int COL_ERR = Color.parseColor("#F87171");
-    public static final int COL_OK = Color.parseColor("#34D399");
 
     public static int dp(Context ctx, int v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
@@ -44,9 +35,10 @@ public class UiKit {
     }
 
     public static TextView label(Context ctx, String text) {
+        ThemeEngine.Palette p = ThemeEngine.current(ctx);
         TextView tv = new TextView(ctx);
         tv.setText(text);
-        tv.setTextColor(COL_SUBTEXT);
+        tv.setTextColor(p.subtext);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -56,18 +48,20 @@ public class UiKit {
     }
 
     public static EditText input(Context ctx, String hint, int inputType) {
+        ThemeEngine.Palette p = ThemeEngine.current(ctx);
         EditText et = new EditText(ctx);
         et.setHint(hint);
-        et.setHintTextColor(Color.parseColor("#475569"));
-        et.setTextColor(COL_TEXT);
+        et.setHintTextColor(p.muted);
+        et.setTextColor(p.text);
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         et.setInputType(inputType);
         et.setPadding(dp(ctx, 14), dp(ctx, 13), dp(ctx, 14), dp(ctx, 13));
-        et.setBackground(roundedRect(COL_INPUT_BG, COL_INPUT_BORDER, dp(ctx, 1), dp(ctx, 14)));
+        et.setBackground(roundedRect(p.inputBg, p.inputBorder, dp(ctx, 1), dp(ctx, 14)));
         return et;
     }
 
     public static Button primaryButton(Context ctx, String text) {
+        ThemeEngine.Palette p = ThemeEngine.current(ctx);
         Button b = new Button(ctx);
         b.setText(text);
         b.setAllCaps(false);
@@ -76,7 +70,7 @@ public class UiKit {
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.parseColor("#0EA5E9"), COL_BLUE});
+                new int[]{p.accent, p.accent2});
         bg.setCornerRadius(dp(ctx, 14));
         b.setBackground(bg);
         b.setElevation(dp(ctx, 4));
@@ -93,15 +87,16 @@ public class UiKit {
     }
 
     public static void styleTab(Context ctx, TextView tv, boolean active) {
+        ThemeEngine.Palette p = ThemeEngine.current(ctx);
         if (active) {
             tv.setTextColor(Color.WHITE);
             GradientDrawable bg = new GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{Color.parseColor("#0EA5E9"), COL_BLUE});
+                    new int[]{p.accent, p.accent2});
             bg.setCornerRadius(dp(ctx, 11));
             tv.setBackground(bg);
         } else {
-            tv.setTextColor(COL_SUBTEXT);
+            tv.setTextColor(p.subtext);
             tv.setBackground(null);
         }
     }
@@ -132,5 +127,37 @@ public class UiKit {
                 return insets;
             }
         });
+    }
+
+    public static class ProfileIconView extends View {
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bodyRect = new RectF();
+
+        public ProfileIconView(Context ctx) {
+            super(ctx);
+            ThemeEngine.Palette p = ThemeEngine.current(ctx);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(dp(ctx, 2));
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setColor(p.accent);
+            setBackground(roundedRect(p.card, p.border, dp(ctx, 1), dp(ctx, 22)));
+            setClickable(true);
+            setFocusable(true);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w * 0.5f;
+            float headR = w * 0.145f;
+            float headY = h * 0.36f;
+            c.drawCircle(cx, headY, headR, strokePaint);
+            float bw = w * 0.27f;
+            bodyRect.set(cx - bw, h * 0.55f, cx + bw, h * 0.92f);
+            c.drawArc(bodyRect, 180f, 180f, false, strokePaint);
+        }
     }
 }

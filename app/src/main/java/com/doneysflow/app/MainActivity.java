@@ -5,6 +5,8 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -17,6 +19,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private UserDb db;
@@ -24,14 +27,16 @@ public class MainActivity extends Activity {
     private FrameLayout contentLayer;
     private FrameLayout splashLayer;
     private FlowWaveView splashWave;
+    private boolean onProfileScreen = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         db = new UserDb(this);
+        ThemeEngine.applySystemBars(this);
 
         rootFrame = new FrameLayout(this);
-        rootFrame.setBackgroundColor(UiKit.COL_BG);
+        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
 
         contentLayer = new FrameLayout(this);
         UiKit.applySafeInsets(contentLayer);
@@ -49,6 +54,35 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && UpdateManager.ACTION_INSTALL_RESULT.equals(intent.getAction())) {
+            int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                @SuppressWarnings("deprecation")
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirm != null) {
+                    startActivity(confirm);
+                }
+            } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                Toast.makeText(this, "Doney's Flow updated successfully!", Toast.LENGTH_LONG).show();
+            } else if (status != -999) {
+                String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                Toast.makeText(this, "Update status: " + (msg == null ? status : msg), Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (onProfileScreen) {
+            showDashboard(false);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onDestroy() {
         if (splashWave != null) {
             splashWave.stopWave();
@@ -57,6 +91,9 @@ public class MainActivity extends Activity {
     }
 
     private void showAuth() {
+        onProfileScreen = false;
+        ThemeEngine.applySystemBars(this);
+        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
         contentLayer.removeAllViews();
         View v = new AuthView().build(this, db, new AuthView.Listener() {
             @Override
@@ -69,8 +106,36 @@ public class MainActivity extends Activity {
     }
 
     private void showDashboard(boolean showWelcome) {
+        onProfileScreen = false;
+        ThemeEngine.applySystemBars(this);
+        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
         contentLayer.removeAllViews();
         View v = new DashboardView().build(this, db, showWelcome, new DashboardView.Listener() {
+            @Override
+            public void onOpenProfile() {
+                showProfile();
+            }
+        });
+        contentLayer.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showProfile() {
+        onProfileScreen = true;
+        ThemeEngine.applySystemBars(this);
+        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
+        contentLayer.removeAllViews();
+        View v = new ProfileView().build(this, db, new ProfileView.Listener() {
+            @Override
+            public void onBack() {
+                showDashboard(false);
+            }
+
+            @Override
+            public void onThemeChanged() {
+                showProfile();
+            }
+
             @Override
             public void onLogout() {
                 db.clearSession();
@@ -83,13 +148,15 @@ public class MainActivity extends Activity {
     }
 
     private void playFlowSplash() {
+        ThemeEngine.Palette p = ThemeEngine.current(this);
         if (splashLayer != null) {
             rootFrame.removeView(splashLayer);
         }
         splashLayer = new FrameLayout(this);
+        int midBg = p.isLight ? Color.parseColor("#E2E8F0") : p.card;
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#060A13"), Color.parseColor("#0D1526"), Color.parseColor("#060A13")});
+                new int[]{p.bg, midBg, p.bg});
         splashLayer.setBackground(bg);
         splashLayer.setClickable(true);
 
@@ -101,7 +168,7 @@ public class MainActivity extends Activity {
 
         TextView tvBrand = new TextView(this);
         tvBrand.setText("DONEY'S");
-        tvBrand.setTextColor(UiKit.COL_SUBTEXT);
+        tvBrand.setTextColor(p.subtext);
         tvBrand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tvBrand.setLetterSpacing(0.45f);
         tvBrand.setGravity(Gravity.CENTER);
@@ -109,7 +176,7 @@ public class MainActivity extends Activity {
 
         TextView tvFlow = new TextView(this);
         tvFlow.setText("flow");
-        tvFlow.setTextColor(UiKit.COL_TEXT);
+        tvFlow.setTextColor(p.text);
         tvFlow.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         tvFlow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 62f);
         tvFlow.setLetterSpacing(0.12f);
