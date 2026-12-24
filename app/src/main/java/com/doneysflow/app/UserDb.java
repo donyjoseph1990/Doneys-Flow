@@ -9,25 +9,60 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
+    private static final int DB_VERSION = 2;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
-        super(ctx.getApplicationContext(), "doneys_flow.db", null, 1);
+        super(ctx.getApplicationContext(), "doneys_flow.db", null, DB_VERSION);
         this.appCtx = ctx.getApplicationContext();
     }
 
     @Override
     public void onCreate(SQLiteDatabase d) {
+        ensureSchema(d);
+    }
+
+    @Override
+    public void onUpgrade(SQLiteDatabase d, int oldVersion, int newVersion) {
+        ensureSchema(d);
+    }
+
+    private void ensureSchema(SQLiteDatabase d) {
         d.execSQL("CREATE TABLE IF NOT EXISTS users ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "name TEXT NOT NULL, "
                 + "phone TEXT UNIQUE NOT NULL, "
                 + "email TEXT NOT NULL, "
                 + "created_at INTEGER)");
-    }
 
-    @Override
-    public void onUpgrade(SQLiteDatabase d, int oldVersion, int newVersion) {
+        d.execSQL("CREATE TABLE IF NOT EXISTS enquiries ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "code TEXT UNIQUE, "
+                + "name TEXT NOT NULL, "
+                + "phone TEXT NOT NULL, "
+                + "model TEXT NOT NULL, "
+                + "city TEXT, "
+                + "source TEXT, "
+                + "finance TEXT, "
+                + "budget TEXT, "
+                + "follow_up_date TEXT, "
+                + "next_follow_up_date TEXT, "
+                + "status TEXT, "
+                + "remark TEXT, "
+                + "test_drive INTEGER DEFAULT 0, "
+                + "home_meet INTEGER DEFAULT 0, "
+                + "created_at TEXT)");
+
+        d.execSQL("CREATE TABLE IF NOT EXISTS follow_up_logs ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "enquiry_id INTEGER NOT NULL, "
+                + "log_date TEXT, "
+                + "status TEXT, "
+                + "remark TEXT)");
+
+        d.execSQL("CREATE TABLE IF NOT EXISTS meta ("
+                + "k TEXT PRIMARY KEY, "
+                + "v TEXT)");
     }
 
     public void registerUser(String name, String phone, String email) {

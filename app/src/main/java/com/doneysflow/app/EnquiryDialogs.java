@@ -1,0 +1,559 @@
+package com.doneysflow.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.DatePicker;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+
+public class EnquiryDialogs {
+    public static final String[] STATUS_LIST = {"Hot", "Warm", "Cold", "Booked", "Delivered", "Lost"};
+    public static final String[] SOURCE_LIST = {"Walk-in", "Phone Call", "Referral", "Showroom Event", "Website", "Existing Customer"};
+    public static final String[] FINANCE_LIST = {"Finance", "Cash", "Exchange + Finance", "Undecided"};
+
+    public interface BoolCallback {
+        void onChanged(boolean value);
+    }
+
+    public static int dialogTheme(ThemeEngine.Palette p) {
+        return p.isLight
+                ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Dialog_Alert;
+    }
+
+    public static void dialPhone(Activity act, String raw) {
+        String clean = raw == null ? "" : raw.replaceAll("[^+0-9]", "");
+        if (clean.isEmpty()) {
+            toast(act, "No phone number saved");
+            return;
+        }
+        try {
+            act.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + clean)));
+        } catch (ActivityNotFoundException ex) {
+            toast(act, "No dialer app available");
+        }
+    }
+
+    public static void sendSms(Activity act, String raw, String body) {
+        String clean = raw == null ? "" : raw.replaceAll("[^+0-9]", "");
+        if (clean.isEmpty()) {
+            toast(act, "No phone number saved");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + clean));
+            i.putExtra("sms_body", body == null ? "" : body);
+            act.startActivity(i);
+        } catch (ActivityNotFoundException ex) {
+            toast(act, "No SMS app available");
+        }
+    }
+
+    public static void confirmDelete(final Activity act, final EnquiryStore store,
+                                     final Enquiry e, final Runnable onDeleted) {
+        final ThemeEngine.Palette p = ThemeEngine.current(act);
+        final AlertDialog dlg = new AlertDialog.Builder(act, dialogTheme(p))
+                .setTitle("Delete Enquiry?")
+                .setMessage("Remove " + e.name + " (" + e.code + ") and its follow-up history?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        store.delete(e.id);
+                        toast(act, "Enquiry deleted");
+                        if (onDeleted != null) onDeleted.run();
+                    }
+                })
+                .create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialog) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.err);
+            }
+        });
+        dlg.show();
+    }
+
+    public static void showEnquiryDialog(final Activity act, final EnquiryStore store,
+                                         final Enquiry existing, final Runnable onSaved) {
+        final boolean isEdit = existing != null;
+        final ThemeEngine.Palette p = ThemeEngine.current(act);
+
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 14));
+        sv.addView(form);
+
+        final EditText etName = UiKit.input(act, "Customer full name",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final EditText etPhone = UiKit.input(act, "Mobile number", InputType.TYPE_CLASS_PHONE);
+        final EditText etModel = UiKit.input(act, "Car model / variant",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final Spinner spStatus = styledSpinner(act, p, STATUS_LIST, isEdit ? existing.status : "Warm");
+        final EditText etRemark = UiKit.input(act, "Current status / remark (Malayalam supported)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etRemark.setSingleLine(false);
+        etRemark.setMinLines(2);
+        etRemark.setGravity(Gravity.TOP | Gravity.START);
+        final EditText etCity = UiKit.input(act, "City (optional)", InputType.TYPE_CLASS_TEXT);
+        final Spinner spSource = styledSpinner(act, p, SOURCE_LIST, isEdit ? existing.source : "Walk-in");
+        final Spinner spFinance = styledSpinner(act, p, FINANCE_LIST, isEdit ? existing.finance : "Finance");
+        final EditText etBudget = UiKit.input(act, "Budget (optional)", InputType.TYPE_CLASS_TEXT);
+
+        if (isEdit) {
+            etName.setText(existing.name);
+            etPhone.setText(existing.phone);
+            etModel.setText(existing.model);
+            etRemark.setText(existing.remark);
+            etCity.setText(existing.city);
+            etBudget.setText(existing.budget);
+        }
+
+        final String[] fuRef = {isEdit && !existing.followUpDate.isEmpty()
+                ? existing.followUpDate : EnquiryStore.todayIso()};
+        final String[] nextRef = {isEdit
+                ? existing.nextFollowUpDate : EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 2)};
+        final boolean[] tdRef = {isEdit && existing.testDrive};
+        final boolean[] f2fRef = {isEdit && existing.homeMeet};
+
+        final TextView fuBtn = dateButton(act, p, EnquiryStore.formatDate(fuRef[0]));
+        fuBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickDate(act, p, fuRef[0], fuBtn, fuRef);
+            }
+        });
+
+        final TextView nextBtn = dateButton(act, p,
+                nextRef[0].isEmpty() ? "Pick date" : EnquiryStore.formatDate(nextRef[0]));
+        nextBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String base = nextRef[0].isEmpty() ? EnquiryStore.todayIso() : nextRef[0];
+                pickDate(act, p, base, nextBtn, nextRef);
+            }
+        });
+
+        addField(act, form, "Customer Name *", etName);
+        addField(act, form, "Phone Number *", etPhone);
+        addField(act, form, "Car Model / Variant *", etModel);
+        addField(act, form, "Follow-up Date", fuBtn);
+        addField(act, form, "Current Status", spStatus);
+        addField(act, form, "Current Status / Remark", etRemark);
+        addField(act, form, "Next Follow-up Date", nextBtn);
+        form.addView(quickDaysRow(act, p, nextBtn, nextRef));
+
+        final LinearLayout ynContainer = new LinearLayout(act);
+        ynContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ynLp = UiKit.fullWidthLp(act, 6);
+        ynLp.topMargin = UiKit.dp(act, 12);
+        form.addView(ynContainer, ynLp);
+        bindYnRows(act, p, ynContainer, tdRef, f2fRef);
+
+        addField(act, form, "City", etCity);
+        addField(act, form, "Source", spSource);
+        addField(act, form, "Purchase Type", spFinance);
+        addField(act, form, "Budget", etBudget);
+
+        final AlertDialog dlg = new AlertDialog.Builder(act, dialogTheme(p))
+                .setTitle(isEdit ? "Edit " + existing.code : "New Enquiry")
+                .setView(sv)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null)
+                .create();
+
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialog) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String nm = etName.getText().toString().trim();
+                        String ph = etPhone.getText().toString().trim();
+                        String md = etModel.getText().toString().trim();
+                        if (nm.isEmpty() || ph.isEmpty() || md.isEmpty()) {
+                            toast(act, "Enter Name, Phone & Car Model");
+                            return;
+                        }
+                        Enquiry e = isEdit ? existing : new Enquiry();
+                        e.name = nm;
+                        e.phone = ph;
+                        e.model = md;
+                        e.status = STATUS_LIST[spStatus.getSelectedItemPosition()];
+                        e.followUpDate = fuRef[0];
+                        e.nextFollowUpDate = nextRef[0];
+                        e.remark = etRemark.getText().toString().trim();
+                        e.city = etCity.getText().toString().trim();
+                        e.source = SOURCE_LIST[spSource.getSelectedItemPosition()];
+                        e.finance = FINANCE_LIST[spFinance.getSelectedItemPosition()];
+                        e.budget = etBudget.getText().toString().trim();
+                        e.testDrive = tdRef[0];
+                        e.homeMeet = f2fRef[0];
+
+                        if (isEdit) {
+                            store.update(e);
+                            toast(act, "Enquiry updated");
+                        } else {
+                            store.insert(e);
+                            toast(act, "Enquiry saved (" + e.code + ")");
+                        }
+                        dlg.dismiss();
+                        if (onSaved != null) onSaved.run();
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    public static void showQuickLogDialog(final Activity act, final EnquiryStore store,
+                                          final Enquiry e, final Runnable onSaved) {
+        final ThemeEngine.Palette p = ThemeEngine.current(act);
+
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 14));
+        sv.addView(form);
+
+        TextView head = new TextView(act);
+        head.setText(e.code + " • " + e.name + " (" + e.model + ")");
+        head.setTextColor(p.accent);
+        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        form.addView(head, UiKit.fullWidthLp(act, 6));
+
+        final String[] fuRef = {EnquiryStore.todayIso()};
+        final String[] nextRef = {EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 3)};
+        final boolean[] tdRef = {e.testDrive};
+        final boolean[] f2fRef = {e.homeMeet};
+
+        final TextView fuBtn = dateButton(act, p, EnquiryStore.formatDate(fuRef[0]));
+        fuBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickDate(act, p, fuRef[0], fuBtn, fuRef);
+            }
+        });
+
+        final Spinner spStatus = styledSpinner(act, p, STATUS_LIST, e.status);
+        final EditText etRemark = UiKit.input(act, "Updated follow-up remark *",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etRemark.setSingleLine(false);
+        etRemark.setMinLines(2);
+        etRemark.setGravity(Gravity.TOP | Gravity.START);
+
+        final TextView nextBtn = dateButton(act, p, EnquiryStore.formatDate(nextRef[0]));
+        nextBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickDate(act, p, nextRef[0], nextBtn, nextRef);
+            }
+        });
+
+        addField(act, form, "Follow-up Date", fuBtn);
+        addField(act, form, "Current Status", spStatus);
+
+        final LinearLayout ynContainer = new LinearLayout(act);
+        ynContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ynLp = UiKit.fullWidthLp(act, 6);
+        ynLp.topMargin = UiKit.dp(act, 12);
+        form.addView(ynContainer, ynLp);
+        bindYnRows(act, p, ynContainer, tdRef, f2fRef);
+
+        addField(act, form, "Current Status / Remark *", etRemark);
+        addField(act, form, "Next Follow-up Date", nextBtn);
+        form.addView(quickDaysRow(act, p, nextBtn, nextRef));
+
+        List<Enquiry.FollowUpLog> logs = store.getLogs(e.id);
+        if (!logs.isEmpty()) {
+            TextView histTitle = UiKit.label(act, "Recent History (" + logs.size() + ")");
+            LinearLayout.LayoutParams htLp = UiKit.fullWidthLp(act, 6);
+            htLp.topMargin = UiKit.dp(act, 14);
+            form.addView(histTitle, htLp);
+
+            int max = Math.min(logs.size(), 4);
+            for (int i = 0; i < max; i++) {
+                Enquiry.FollowUpLog l = logs.get(i);
+                LinearLayout row = new LinearLayout(act);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 8), UiKit.dp(act, 10), UiKit.dp(act, 8));
+                row.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 10)));
+
+                TextView meta = new TextView(act);
+                meta.setText(EnquiryStore.formatDate(l.logDate) + " • " + l.status);
+                meta.setTextColor(p.accent);
+                meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                meta.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                row.addView(meta);
+
+                TextView rem = new TextView(act);
+                rem.setText(l.remark);
+                rem.setTextColor(p.text);
+                rem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                row.addView(rem);
+                form.addView(row, UiKit.fullWidthLp(act, 6));
+            }
+        }
+
+        final AlertDialog dlg = new AlertDialog.Builder(act, dialogTheme(p))
+                .setTitle("Log Follow-Up")
+                .setView(sv)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save Update", null)
+                .create();
+
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialog) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String remark = etRemark.getText().toString().trim();
+                        if (remark.isEmpty()) {
+                            toast(act, "Enter a follow-up remark");
+                            return;
+                        }
+                        store.logFollowUp(
+                                e.id,
+                                fuRef[0],
+                                STATUS_LIST[spStatus.getSelectedItemPosition()],
+                                remark,
+                                nextRef[0],
+                                tdRef[0],
+                                f2fRef[0]);
+                        toast(act, "Follow-up updated");
+                        dlg.dismiss();
+                        if (onSaved != null) onSaved.run();
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private static void bindYnRows(final Activity act, final ThemeEngine.Palette p,
+                                   final LinearLayout container,
+                                   final boolean[] tdRef, final boolean[] f2fRef) {
+        container.removeAllViews();
+        container.addView(buildYnRow(act, p, "Test Drive", tdRef[0], new BoolCallback() {
+            @Override
+            public void onChanged(boolean value) {
+                if (tdRef[0] != value) {
+                    tdRef[0] = value;
+                    container.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            bindYnRows(act, p, container, tdRef, f2fRef);
+                        }
+                    });
+                }
+            }
+        }), UiKit.fullWidthLp(act, 8));
+        container.addView(buildYnRow(act, p, "Home / F2F Meet", f2fRef[0], new BoolCallback() {
+            @Override
+            public void onChanged(boolean value) {
+                if (f2fRef[0] != value) {
+                    f2fRef[0] = value;
+                    container.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            bindYnRows(act, p, container, tdRef, f2fRef);
+                        }
+                    });
+                }
+            }
+        }), UiKit.fullWidthLp(act, 0));
+    }
+
+    public static LinearLayout buildYnRow(Activity act, ThemeEngine.Palette p, String label,
+                                          boolean value, final BoolCallback cb) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7), UiKit.dp(act, 8), UiKit.dp(act, 7));
+        row.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+
+        TextView tv = new TextView(act);
+        tv.setText(label);
+        tv.setTextColor(p.text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout sw = new LinearLayout(act);
+        sw.setOrientation(LinearLayout.HORIZONTAL);
+        int pad = UiKit.dp(act, 2);
+        sw.setPadding(pad, pad, pad, pad);
+        sw.setBackground(UiKit.roundedRect(p.bg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 999)));
+
+        int okFill = Color.argb(p.isLight ? 40 : 52, Color.red(p.ok), Color.green(p.ok), Color.blue(p.ok));
+        int errFill = Color.argb(p.isLight ? 36 : 52, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+
+        TextView btnYes = new TextView(act);
+        btnYes.setText("Yes");
+        btnYes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        btnYes.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnYes.setTextColor(value ? p.ok : p.subtext);
+        btnYes.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 4), UiKit.dp(act, 10), UiKit.dp(act, 4));
+        if (value) {
+            btnYes.setBackground(UiKit.roundedRect(okFill, 0, 0, UiKit.dp(act, 999)));
+        }
+        btnYes.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                cb.onChanged(true);
+            }
+        });
+
+        TextView btnNo = new TextView(act);
+        btnNo.setText("No");
+        btnNo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        btnNo.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnNo.setTextColor(!value ? p.err : p.subtext);
+        btnNo.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 4), UiKit.dp(act, 10), UiKit.dp(act, 4));
+        if (!value) {
+            btnNo.setBackground(UiKit.roundedRect(errFill, 0, 0, UiKit.dp(act, 999)));
+        }
+        btnNo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                cb.onChanged(false);
+            }
+        });
+
+        sw.addView(btnYes);
+        sw.addView(btnNo);
+        row.addView(sw);
+        return row;
+    }
+
+    private static LinearLayout quickDaysRow(final Activity act, ThemeEngine.Palette p,
+                                             final TextView targetBtn, final String[] dateRef) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = UiKit.dp(act, 7);
+        row.setLayoutParams(rLp);
+
+        int[] days = {1, 2, 3, 7};
+        for (final int d : days) {
+            TextView chip = new TextView(act);
+            chip.setText("+" + d + "d");
+            chip.setTextColor(p.accent);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            chip.setPadding(UiKit.dp(act, 11), UiKit.dp(act, 5), UiKit.dp(act, 11), UiKit.dp(act, 5));
+            chip.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 999)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = UiKit.dp(act, 7);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dateRef[0] = EnquiryStore.addDaysIso(EnquiryStore.todayIso(), d);
+                    targetBtn.setText(EnquiryStore.formatDate(dateRef[0]));
+                }
+            });
+            row.addView(chip, lp);
+        }
+        return row;
+    }
+
+    private static TextView dateButton(Activity act, ThemeEngine.Palette p, String text) {
+        TextView tv = new TextView(act);
+        tv.setText(text);
+        tv.setTextColor(p.text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        tv.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
+        tv.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        return tv;
+    }
+
+    private static void pickDate(Activity act, ThemeEngine.Palette p, String iso,
+                                 final TextView btn, final String[] ref) {
+        Calendar c = EnquiryStore.parseIso(iso);
+        new DatePickerDialog(act, dialogTheme(p), new DatePickerDialog.OnDateSetListener() {
+            @Override
+            public void onDateSet(DatePicker view, int year, int month, int dayOfMonth) {
+                ref[0] = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth);
+                btn.setText(EnquiryStore.formatDate(ref[0]));
+            }
+        }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private static Spinner styledSpinner(Activity act, final ThemeEngine.Palette p, String[] items, String sel) {
+        Spinner sp = new Spinner(act);
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, items) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(position, convertView, parent);
+                tv.setTextColor(p.text);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setPadding(UiKit.dp(getContext(), 12), UiKit.dp(getContext(), 11),
+                        UiKit.dp(getContext(), 12), UiKit.dp(getContext(), 11));
+                return tv;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getDropDownView(position, convertView, parent);
+                tv.setTextColor(p.text);
+                tv.setBackgroundColor(p.card);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setPadding(UiKit.dp(getContext(), 14), UiKit.dp(getContext(), 12),
+                        UiKit.dp(getContext(), 14), UiKit.dp(getContext(), 12));
+                return tv;
+            }
+        };
+        sp.setAdapter(ad);
+        sp.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        for (int i = 0; i < items.length; i++) {
+            if (items[i].equalsIgnoreCase(sel)) {
+                sp.setSelection(i);
+                break;
+            }
+        }
+        return sp;
+    }
+
+    private static void addField(Activity act, LinearLayout parent, String label, View field) {
+        TextView lbl = UiKit.label(act, label);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiKit.dp(act, 10);
+        lp.bottomMargin = UiKit.dp(act, 4);
+        parent.addView(lbl, lp);
+        parent.addView(field, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private static void toast(Activity act, String msg) {
+        Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();
+    }
+}

@@ -1,0 +1,28 @@
+package com.doneysflow.app;
+
+public class Enquiry {
+    public long id;
+    public String code = "";
+    public String name = "";
+    public String phone = "";
+    public String model = "";
+    public String city = "";
+    public String source = "Walk-in";
+    public String finance = "Finance";
+    public String budget = "";
+    public String followUpDate = "";
+    public String nextFollowUpDate = "";
+    public String status = "Warm";
+    public String remark = "";
+    public boolean testDrive = false;
+    public boolean homeMeet = false;
+    public String createdAt = "";
+
+    public static class FollowUpLog {
+        public long id;
+        public long enquiryId;
+        public String logDate = "";
+        public String status = "";
+        public String remark = "";
+    }
+}

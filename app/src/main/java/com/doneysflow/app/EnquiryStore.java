@@ -1,0 +1,251 @@
+package com.doneysflow.app;
+
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class EnquiryStore {
+    private static final String KEY_SEQ = "enq_seq";
+    private final UserDb db;
+
+    public EnquiryStore(UserDb db) {
+        this.db = db;
+    }
+
+    public static String todayIso() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    public static Calendar parseIso(String iso) {
+        Calendar c = Calendar.getInstance();
+        try {
+            if (iso != null && iso.trim().length() >= 10) {
+                Date d = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso.trim().substring(0, 10));
+                if (d != null) {
+                    c.setTime(d);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return c;
+    }
+
+    public static String addDaysIso(String baseIso, int days) {
+        Calendar c = parseIso(baseIso);
+        c.add(Calendar.DAY_OF_MONTH, days);
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.getTime());
+    }
+
+    public static String formatDate(String iso) {
+        if (iso == null || iso.trim().isEmpty()) {
+            return "-";
+        }
+        try {
+            Date d = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso.trim());
+            if (d != null) {
+                return new SimpleDateFormat("dd MMM yy", Locale.US).format(d);
+            }
+        } catch (Exception ignored) {
+        }
+        return iso;
+    }
+
+    public static String dueKind(Enquiry e) {
+        if (e == null) return "none";
+        if ("Delivered".equalsIgnoreCase(e.status) || "Lost".equalsIgnoreCase(e.status)) {
+            return "closed";
+        }
+        if (e.nextFollowUpDate == null || e.nextFollowUpDate.trim().isEmpty()) {
+            return "none";
+        }
+        String next = e.nextFollowUpDate.trim();
+        String today = todayIso();
+        int cmp = next.compareTo(today);
+        if (cmp < 0) return "overdue";
+        if (cmp == 0) return "today";
+        return "upcoming";
+    }
+
+    private String nextCode(SQLiteDatabase sqlDb) {
+        int seq = 101;
+        Cursor c = sqlDb.rawQuery("SELECT v FROM meta WHERE k = ? LIMIT 1", new String[]{KEY_SEQ});
+        try {
+            if (c.moveToFirst()) {
+                try {
+                    seq = Integer.parseInt(c.getString(0));
+                } catch (NumberFormatException ignored) {
+                    seq = 101;
+                }
+            }
+        } finally {
+            c.close();
+        }
+        ContentValues mv = new ContentValues();
+        mv.put("k", KEY_SEQ);
+        mv.put("v", String.valueOf(seq + 1));
+        sqlDb.insertWithOnConflict("meta", null, mv, SQLiteDatabase.CONFLICT_REPLACE);
+        return "ENQ-" + seq;
+    }
+
+    private ContentValues toValues(Enquiry e) {
+        ContentValues cv = new ContentValues();
+        cv.put("code", e.code);
+        cv.put("name", e.name.trim());
+        cv.put("phone", e.phone.trim());
+        cv.put("model", e.model.trim());
+        cv.put("city", safe(e.city));
+        cv.put("source", safe(e.source));
+        cv.put("finance", safe(e.finance));
+        cv.put("budget", safe(e.budget));
+        cv.put("follow_up_date", safe(e.followUpDate));
+        cv.put("next_follow_up_date", safe(e.nextFollowUpDate));
+        cv.put("status", safe(e.status).isEmpty() ? "Warm" : e.status);
+        cv.put("remark", safe(e.remark));
+        cv.put("test_drive", e.testDrive ? 1 : 0);
+        cv.put("home_meet", e.homeMeet ? 1 : 0);
+        cv.put("created_at", safe(e.createdAt));
+        return cv;
+    }
+
+    public long insert(Enquiry e) {
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        sqlDb.beginTransaction();
+        try {
+            if (e.code == null || e.code.trim().isEmpty()) {
+                e.code = nextCode(sqlDb);
+            }
+            if (e.createdAt == null || e.createdAt.trim().isEmpty()) {
+                e.createdAt = todayIso();
+            }
+            long rowId = sqlDb.insertOrThrow("enquiries", null, toValues(e));
+            e.id = rowId;
+            if (e.remark != null && !e.remark.trim().isEmpty()) {
+                ContentValues lv = new ContentValues();
+                lv.put("enquiry_id", rowId);
+                lv.put("log_date", safe(e.followUpDate));
+                lv.put("status", safe(e.status));
+                lv.put("remark", e.remark.trim());
+                sqlDb.insert("follow_up_logs", null, lv);
+            }
+            sqlDb.setTransactionSuccessful();
+            return rowId;
+        } finally {
+            sqlDb.endTransaction();
+        }
+    }
+
+    public void update(Enquiry e) {
+        db.getWritableDatabase().update("enquiries", toValues(e), "id = ?", new String[]{String.valueOf(e.id)});
+    }
+
+    public void updateToggle(long id, boolean isTestDrive, boolean value) {
+        ContentValues cv = new ContentValues();
+        cv.put(isTestDrive ? "test_drive" : "home_meet", value ? 1 : 0);
+        db.getWritableDatabase().update("enquiries", cv, "id = ?", new String[]{String.valueOf(id)});
+    }
+
+    public void logFollowUp(long id, String date, String status, String remark,
+                            String nextDate, boolean testDrive, boolean homeMeet) {
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        sqlDb.beginTransaction();
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("follow_up_date", safe(date));
+            cv.put("status", safe(status));
+            cv.put("remark", safe(remark));
+            cv.put("next_follow_up_date", safe(nextDate));
+            cv.put("test_drive", testDrive ? 1 : 0);
+            cv.put("home_meet", homeMeet ? 1 : 0);
+            sqlDb.update("enquiries", cv, "id = ?", new String[]{String.valueOf(id)});
+
+            ContentValues lv = new ContentValues();
+            lv.put("enquiry_id", id);
+            lv.put("log_date", safe(date));
+            lv.put("status", safe(status));
+            lv.put("remark", safe(remark));
+            sqlDb.insert("follow_up_logs", null, lv);
+            sqlDb.setTransactionSuccessful();
+        } finally {
+            sqlDb.endTransaction();
+        }
+    }
+
+    public void delete(long id) {
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        sqlDb.beginTransaction();
+        try {
+            sqlDb.delete("follow_up_logs", "enquiry_id = ?", new String[]{String.valueOf(id)});
+            sqlDb.delete("enquiries", "id = ?", new String[]{String.valueOf(id)});
+            sqlDb.setTransactionSuccessful();
+        } finally {
+            sqlDb.endTransaction();
+        }
+    }
+
+    public List<Enquiry> getAll() {
+        List<Enquiry> list = new ArrayList<>();
+        Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT id, code, name, phone, model, city, source, finance, budget, "
+                        + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, created_at "
+                        + "FROM enquiries ORDER BY id DESC", null);
+        try {
+            while (c.moveToNext()) {
+                Enquiry e = new Enquiry();
+                e.id = c.getLong(0);
+                e.code = safe(c.getString(1));
+                e.name = safe(c.getString(2));
+                e.phone = safe(c.getString(3));
+                e.model = safe(c.getString(4));
+                e.city = safe(c.getString(5));
+                e.source = safe(c.getString(6));
+                e.finance = safe(c.getString(7));
+                e.budget = safe(c.getString(8));
+                e.followUpDate = safe(c.getString(9));
+                e.nextFollowUpDate = safe(c.getString(10));
+                e.status = safe(c.getString(11));
+                if (e.status.isEmpty()) e.status = "Warm";
+                e.remark = safe(c.getString(12));
+                e.testDrive = c.getInt(13) == 1;
+                e.homeMeet = c.getInt(14) == 1;
+                e.createdAt = safe(c.getString(15));
+                list.add(e);
+            }
+        } finally {
+            c.close();
+        }
+        return list;
+    }
+
+    public List<Enquiry.FollowUpLog> getLogs(long enquiryId) {
+        List<Enquiry.FollowUpLog> logs = new ArrayList<>();
+        Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT id, enquiry_id, log_date, status, remark "
+                        + "FROM follow_up_logs WHERE enquiry_id = ? ORDER BY id DESC",
+                new String[]{String.valueOf(enquiryId)});
+        try {
+            while (c.moveToNext()) {
+                Enquiry.FollowUpLog l = new Enquiry.FollowUpLog();
+                l.id = c.getLong(0);
+                l.enquiryId = c.getLong(1);
+                l.logDate = safe(c.getString(2));
+                l.status = safe(c.getString(3));
+                l.remark = safe(c.getString(4));
+                logs.add(l);
+            }
+        } finally {
+            c.close();
+        }
+        return logs;
+    }
+
+    private String safe(String s) {
+        return s == null ? "" : s.trim();
+    }
+}

@@ -11,46 +11,376 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class MainActivity extends Activity {
+    private static final int TAB_HOME = 0;
+    private static final int TAB_ENQUIRIES = 1;
+    private static final int TAB_CUSTOMERS = 2;
+    private static final int TAB_VEHICLES = 3;
+    private static final int TAB_RECORDS = 4;
+
     private UserDb db;
+    private EnquiryStore store;
+
     private FrameLayout rootFrame;
     private FrameLayout contentLayer;
+    private LinearLayout shellCol;
+    private FrameLayout screenSlot;
+    private View navDivider;
+    private LinearLayout bottomNav;
     private FrameLayout splashLayer;
     private FlowWaveView splashWave;
+
+    private int activeTab = TAB_HOME;
+    private String enqFilter = "All";
+    private String enqSort = "next_asc";
     private boolean onProfileScreen = false;
+    private ScrollView activeTabScroll;
+
+    private final List<NavTabRef> navRefs = new ArrayList<>();
+
+    private static class NavTabRef {
+        LinearLayout root;
+        FrameLayout pill;
+        NavIcons icon;
+        TextView label;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        db = new UserDb(this);
-        ThemeEngine.applySystemBars(this);
+        try {
+            db = new UserDb(this);
+            store = new EnquiryStore(db);
+            ThemeEngine.applySystemBars(this);
 
-        rootFrame = new FrameLayout(this);
-        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
+            if (savedInstanceState != null) {
+                activeTab = savedInstanceState.getInt("activeTab", TAB_HOME);
+                enqFilter = savedInstanceState.getString("enqFilter", "All");
+                enqSort = savedInstanceState.getString("enqSort", "next_asc");
+            }
 
-        contentLayer = new FrameLayout(this);
-        UiKit.applySafeInsets(contentLayer);
-        rootFrame.addView(contentLayer, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            rootFrame = new FrameLayout(this);
+            rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
 
-        if (db.isLoggedIn()) {
-            showDashboard(false);
-        } else {
-            showAuth();
+            contentLayer = new FrameLayout(this);
+            UiKit.applySafeInsets(contentLayer);
+            rootFrame.addView(contentLayer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            buildMainShell();
+
+            if (db.isLoggedIn()) {
+                showMainTab(activeTab, false, 0);
+            } else {
+                showAuth();
+            }
+
+            playFlowSplash();
+            setContentView(rootFrame);
+        } catch (Throwable ex) {
+            showStartupError(ex);
         }
+    }
 
-        playFlowSplash();
-        setContentView(rootFrame);
+    private void showStartupError(Throwable ex) {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Color.parseColor("#090D16"));
+        TextView tv = new TextView(this);
+        tv.setText("Doney's Flow Startup Error\n\n" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
+        tv.setTextColor(Color.parseColor("#F87171"));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        tv.setPadding(48, 96, 48, 96);
+        sv.addView(tv);
+        setContentView(sv);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("activeTab", activeTab);
+        outState.putString("enqFilter", enqFilter);
+        outState.putString("enqSort", enqSort);
+    }
+
+    private void buildMainShell() {
+        contentLayer.removeAllViews();
+        shellCol = new LinearLayout(this);
+        shellCol.setOrientation(LinearLayout.VERTICAL);
+
+        screenSlot = new FrameLayout(this);
+        shellCol.addView(screenSlot, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        navDivider = new View(this);
+        shellCol.addView(navDivider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, UiKit.dp(this, 1))));
+
+        bottomNav = new LinearLayout(this);
+        bottomNav.setOrientation(LinearLayout.HORIZONTAL);
+        bottomNav.setGravity(Gravity.CENTER_VERTICAL);
+        bottomNav.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 8), UiKit.dp(this, 4), UiKit.dp(this, 9));
+        shellCol.addView(bottomNav, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        rebuildBottomNavItems();
+
+        contentLayer.addView(shellCol, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void rebuildBottomNavItems() {
+        ThemeEngine.Palette p = ThemeEngine.current(this);
+        navDivider.setBackgroundColor(p.border);
+        bottomNav.setBackgroundColor(p.card);
+        bottomNav.removeAllViews();
+        navRefs.clear();
+
+        String[] labels = {"Home", "Enquiries", "Customers", "Vehicles", "Records"};
+        int[] icons = {
+                NavIcons.ICON_HOME,
+                NavIcons.ICON_ENQ,
+                NavIcons.ICON_CUSTOMERS,
+                NavIcons.ICON_VEHICLES,
+                NavIcons.ICON_RECORDS
+        };
+
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            NavTabRef ref = new NavTabRef();
+            ref.root = new LinearLayout(this);
+            ref.root.setOrientation(LinearLayout.VERTICAL);
+            ref.root.setGravity(Gravity.CENTER);
+            ref.root.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 2), UiKit.dp(this, 2), UiKit.dp(this, 2));
+            ref.root.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    showMainTab(idx, false, 0);
+                }
+            });
+
+            ref.pill = new FrameLayout(this);
+            ref.icon = new NavIcons(this, icons[i], p.subtext, i == activeTab);
+            int isz = UiKit.dp(this, 20);
+            ref.pill.addView(ref.icon, new FrameLayout.LayoutParams(isz, isz, Gravity.CENTER));
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(UiKit.dp(this, 48), UiKit.dp(this, 28));
+            pLp.bottomMargin = UiKit.dp(this, 3);
+            ref.root.addView(ref.pill, pLp);
+
+            ref.label = new TextView(this);
+            ref.label.setText(labels[i]);
+            ref.label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.2f);
+            ref.label.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            ref.label.setSingleLine(true);
+            ref.label.setEllipsize(TextUtils.TruncateAt.END);
+            ref.label.setGravity(Gravity.CENTER);
+            ref.root.addView(ref.label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            navRefs.add(ref);
+            bottomNav.addView(ref.root, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        styleNavHighlight();
+    }
+
+    private void styleNavHighlight() {
+        ThemeEngine.Palette p = ThemeEngine.current(this);
+        int pillFill = Color.argb(p.isLight ? 34 : 52, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent));
+        for (int i = 0; i < navRefs.size(); i++) {
+            NavTabRef ref = navRefs.get(i);
+            boolean sel = (i == activeTab);
+            ref.pill.setBackground(sel ? UiKit.roundedRect(pillFill, 0, 0, UiKit.dp(this, 999)) : null);
+            ref.icon.setIconColor(sel ? p.accent : p.subtext, sel);
+            ref.label.setTextColor(sel ? p.accent : p.subtext);
+        }
+    }
+
+    private void setChromeVisible(boolean showNav) {
+        int vis = showNav ? View.VISIBLE : View.GONE;
+        navDivider.setVisibility(vis);
+        bottomNav.setVisibility(vis);
+    }
+
+    private void showAuth() {
+        onProfileScreen = false;
+        activeTabScroll = null;
+        ThemeEngine.applySystemBars(this);
+        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
+        setChromeVisible(false);
+        screenSlot.removeAllViews();
+        View v = new AuthView().build(this, db, new AuthView.Listener() {
+            @Override
+            public void onAuthSuccess(String userName) {
+                activeTab = TAB_HOME;
+                showMainTab(TAB_HOME, true, 0);
+            }
+        });
+        screenSlot.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showMainTab(int tab, boolean showWelcome, final int scrollY) {
+        onProfileScreen = false;
+        activeTab = tab;
+        activeTabScroll = null;
+        ThemeEngine.Palette p = ThemeEngine.current(this);
+        ThemeEngine.applySystemBars(this);
+        rootFrame.setBackgroundColor(p.bg);
+        rebuildBottomNavItems();
+        setChromeVisible(true);
+        screenSlot.removeAllViews();
+
+        final Runnable refreshSameTab = new Runnable() {
+            @Override
+            public void run() {
+                int y = activeTabScroll != null ? activeTabScroll.getScrollY() : 0;
+                showMainTab(activeTab, false, y);
+            }
+        };
+
+        if (tab == TAB_HOME) {
+            View v = new DashboardView().build(this, db, store, showWelcome, new DashboardView.Listener() {
+                @Override
+                public void onOpenProfile() {
+                    showProfile();
+                }
+
+                @Override
+                public void onOpenEnquiries(String filter) {
+                    enqFilter = filter;
+                    showMainTab(TAB_ENQUIRIES, false, 0);
+                }
+
+                @Override
+                public void onDataChanged() {
+                    refreshSameTab.run();
+                }
+            });
+            screenSlot.addView(v, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 0) {
+                View first = ((ViewGroup) v).getChildAt(0);
+                if (first instanceof ScrollView) {
+                    final ScrollView homeScroll = (ScrollView) first;
+                    activeTabScroll = homeScroll;
+                    if (scrollY > 0) {
+                        homeScroll.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                homeScroll.scrollTo(0, scrollY);
+                            }
+                        });
+                    }
+                }
+            }
+        } else {
+            final ScrollView sv = new ScrollView(this);
+            sv.setFillViewport(true);
+            sv.setBackgroundColor(p.bg);
+            activeTabScroll = sv;
+
+            View inner;
+            if (tab == TAB_ENQUIRIES) {
+                inner = EnquiryViews.buildEnquiriesTab(this, store, enqFilter, enqSort,
+                        new EnquiryViews.FilterListener() {
+                            @Override
+                            public void onFilterChanged(String newFilter) {
+                                enqFilter = newFilter;
+                                showMainTab(TAB_ENQUIRIES, false, 0);
+                            }
+
+                            @Override
+                            public void onSortChanged(String newSort) {
+                                enqSort = newSort;
+                                showMainTab(TAB_ENQUIRIES, false, 0);
+                            }
+                        },
+                        refreshSameTab);
+            } else if (tab == TAB_CUSTOMERS) {
+                inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 2", "Customers",
+                        "App-only customer directory coming next — no phone contacts clutter.",
+                        new String[]{
+                                "Add & manage showroom customers inside Doney's Flow",
+                                "Direct Call & SMS without saving to phone contacts",
+                                "Auto-link with enquiries & follow-up history"
+                        });
+            } else if (tab == TAB_VEHICLES) {
+                inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 2", "Vehicles",
+                        "Showroom vehicle catalog coming next.",
+                        new String[]{
+                                "Save models, variants, fuel types & on-road prices",
+                                "Pick vehicle models quickly inside + Enquiry",
+                                "Track stock & test-drive availability"
+                        });
+            } else {
+                inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 3", "Records & Backup",
+                        "Full reports, tools & backups coming in Phase 3.",
+                        new String[]{
+                                "Horizontally scrollable column table view",
+                                "Car Loan EMI Calculator",
+                                "PDF share (WhatsApp / Email), CSV & TXT export",
+                                "SQLite DB export & restore"
+                        });
+            }
+
+            sv.addView(inner);
+            screenSlot.addView(sv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            if (scrollY > 0) {
+                sv.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        sv.scrollTo(0, scrollY);
+                    }
+                });
+            }
+        }
+    }
+
+    private void showProfile() {
+        onProfileScreen = true;
+        activeTabScroll = null;
+        ThemeEngine.applySystemBars(this);
+        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
+        setChromeVisible(false);
+        screenSlot.removeAllViews();
+        View v = new ProfileView().build(this, db, new ProfileView.Listener() {
+            @Override
+            public void onBack() {
+                showMainTab(activeTab, false, 0);
+            }
+
+            @Override
+            public void onThemeChanged() {
+                showProfile();
+            }
+
+            @Override
+            public void onLogout() {
+                db.clearSession();
+                showAuth();
+                playFlowSplash();
+            }
+        });
+        screenSlot.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     @Override
@@ -73,10 +403,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
         if (onProfileScreen) {
-            showDashboard(false);
+            showMainTab(activeTab, false, 0);
+            return;
+        }
+        if (db != null && db.isLoggedIn() && activeTab != TAB_HOME) {
+            showMainTab(TAB_HOME, false, 0);
             return;
         }
         super.onBackPressed();
@@ -87,64 +422,11 @@ public class MainActivity extends Activity {
         if (splashWave != null) {
             splashWave.stopWave();
         }
+        if (db != null) {
+            db.close();
+            db = null;
+        }
         super.onDestroy();
-    }
-
-    private void showAuth() {
-        onProfileScreen = false;
-        ThemeEngine.applySystemBars(this);
-        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
-        contentLayer.removeAllViews();
-        View v = new AuthView().build(this, db, new AuthView.Listener() {
-            @Override
-            public void onAuthSuccess(String userName) {
-                showDashboard(true);
-            }
-        });
-        contentLayer.addView(v, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    }
-
-    private void showDashboard(boolean showWelcome) {
-        onProfileScreen = false;
-        ThemeEngine.applySystemBars(this);
-        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
-        contentLayer.removeAllViews();
-        View v = new DashboardView().build(this, db, showWelcome, new DashboardView.Listener() {
-            @Override
-            public void onOpenProfile() {
-                showProfile();
-            }
-        });
-        contentLayer.addView(v, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    }
-
-    private void showProfile() {
-        onProfileScreen = true;
-        ThemeEngine.applySystemBars(this);
-        rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
-        contentLayer.removeAllViews();
-        View v = new ProfileView().build(this, db, new ProfileView.Listener() {
-            @Override
-            public void onBack() {
-                showDashboard(false);
-            }
-
-            @Override
-            public void onThemeChanged() {
-                showProfile();
-            }
-
-            @Override
-            public void onLogout() {
-                db.clearSession();
-                showAuth();
-                playFlowSplash();
-            }
-        });
-        contentLayer.addView(v, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void playFlowSplash() {
