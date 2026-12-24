@@ -1,6 +1,8 @@
 package com.doneysflow.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
@@ -21,6 +23,7 @@ public class ProfileView {
     public interface Listener {
         void onBack();
         void onThemeChanged();
+        void onProfileOrOptionsChanged();
         void onLogout();
     }
 
@@ -68,6 +71,48 @@ public class ProfileView {
         hLp.leftMargin = UiKit.dp(act, 14);
         top.addView(tvHeader, hLp);
 
+        // 1. CLOUD SYNC CARD
+        LinearLayout syncCard = sectionCard(act, p, "Cloud Sync (Multi-Device)");
+        body.addView(syncCard, UiKit.fullWidthLp(act, 16));
+
+        TextView tvCloudBadge = new TextView(act);
+        tvCloudBadge.setText("● Auto Cloud Sync Active");
+        tvCloudBadge.setTextColor(p.ok);
+        tvCloudBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvCloudBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        syncCard.addView(tvCloudBadge, UiKit.fullWidthLp(act, 6));
+
+        final TextView tvSyncStatus = new TextView(act);
+        tvSyncStatus.setText("Status: " + db.getLastSyncText()
+                + "\nLogin with the same Phone & Email on any device to access all your data.");
+        tvSyncStatus.setTextColor(p.subtext);
+        tvSyncStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        syncCard.addView(tvSyncStatus, UiKit.fullWidthLp(act, 12));
+
+        final Button btnSyncNow = UiKit.primaryButton(act, "Sync Now");
+        syncCard.addView(btnSyncNow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
+        btnSyncNow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                btnSyncNow.setEnabled(false);
+                btnSyncNow.setText("Syncing...");
+                tvSyncStatus.setTextColor(p.subtext);
+                tvSyncStatus.setText("Syncing with cloud...");
+                CloudSync.syncNow(db, catalog, new CloudSync.SyncCallback() {
+                    @Override
+                    public void onComplete(boolean ok, boolean dataChanged, String message) {
+                        btnSyncNow.setEnabled(true);
+                        btnSyncNow.setText("Sync Now");
+                        tvSyncStatus.setTextColor(ok ? p.ok : p.err);
+                        tvSyncStatus.setText(message);
+                        Toast.makeText(act, message, Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+
+        // 2. PROFILE DETAILS CARD
         LinearLayout profCard = sectionCard(act, p, "Profile Details");
         body.addView(profCard, UiKit.fullWidthLp(act, 16));
 
@@ -118,15 +163,16 @@ public class ProfileView {
                 }
                 try {
                     db.updateUserProfile(db.getSessionPhone(), n, ph, em);
-                    showMsg(tvProfMsg, p.ok, "Profile updated successfully!");
+                    showMsg(tvProfMsg, p.ok, "Profile updated & syncing to cloud!");
                     Toast.makeText(act, "Profile saved", Toast.LENGTH_SHORT).show();
+                    listener.onProfileOrOptionsChanged();
                 } catch (Exception e) {
                     showMsg(tvProfMsg, p.err, "Could not update: phone may already exist.");
                 }
             }
         });
 
-        // Custom Dropdown Lists Card (Sources & Purchase Types)
+        // 3. DROPDOWN LISTS CARD
         LinearLayout optCard = sectionCard(act, p, "Dropdown Lists (Sources & Purchase Types)");
         body.addView(optCard, UiKit.fullWidthLp(act, 16));
 
@@ -142,7 +188,12 @@ public class ProfileView {
             @Override
             public void onClick(View v) {
                 CatalogViews.showManageOptionsDialog(act, catalog, CatalogStore.KIND_SOURCE,
-                        "Manage Sources", null);
+                        "Manage Sources", new Runnable() {
+                            @Override
+                            public void run() {
+                                listener.onProfileOrOptionsChanged();
+                            }
+                        });
             }
         });
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -154,7 +205,12 @@ public class ProfileView {
             @Override
             public void onClick(View v) {
                 CatalogViews.showManageOptionsDialog(act, catalog, CatalogStore.KIND_FINANCE,
-                        "Manage Purchase Types", null);
+                        "Manage Purchase Types", new Runnable() {
+                            @Override
+                            public void run() {
+                                listener.onProfileOrOptionsChanged();
+                            }
+                        });
             }
         });
         LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -163,6 +219,7 @@ public class ProfileView {
         optRow.addView(btnFin, fLp);
         optCard.addView(optRow);
 
+        // 4. THEMES CARD
         LinearLayout themeCard = sectionCard(act, p, "Themes (5 Styles)");
         body.addView(themeCard, UiKit.fullWidthLp(act, 16));
 
@@ -221,6 +278,7 @@ public class ProfileView {
             themeCard.addView(row, UiKit.fullWidthLp(act, i == ThemeEngine.THEMES.length - 1 ? 0 : 8));
         }
 
+        // 5. APP UPDATES CARD
         LinearLayout updCard = sectionCard(act, p, "App Updates");
         body.addView(updCard, UiKit.fullWidthLp(act, 16));
 
@@ -297,8 +355,9 @@ public class ProfileView {
             }
         });
 
+        // 6. LOGOUT BUTTON (Sync-safe)
         TextView btnLogout = new TextView(act);
-        btnLogout.setText("Logout");
+        btnLogout.setText("Sync & Logout");
         btnLogout.setTextColor(p.err);
         btnLogout.setGravity(Gravity.CENTER);
         btnLogout.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
@@ -308,7 +367,23 @@ public class ProfileView {
         btnLogout.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                listener.onLogout();
+                new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p))
+                        .setTitle("Sync & Logout?")
+                        .setMessage("Your latest data will sync to the cloud before signing out from this device.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Sync & Logout", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                Toast.makeText(act, "Syncing before logout...", Toast.LENGTH_SHORT).show();
+                                CloudSync.syncNow(db, catalog, new CloudSync.SyncCallback() {
+                                    @Override
+                                    public void onComplete(boolean ok, boolean dataChanged, String message) {
+                                        listener.onLogout();
+                                    }
+                                });
+                            }
+                        })
+                        .show();
             }
         });
         body.addView(btnLogout, UiKit.fullWidthLp(act, 0));

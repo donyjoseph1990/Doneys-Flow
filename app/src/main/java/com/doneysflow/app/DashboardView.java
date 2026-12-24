@@ -29,6 +29,7 @@ public class DashboardView {
         void onOpenProfile();
         void onOpenEnquiries(String filter);
         void onDataChanged();
+        void onManualSync();
     }
 
     public View build(final Activity act, final UserDb db, final EnquiryStore store,
@@ -71,7 +72,7 @@ public class DashboardView {
         LinearLayout topBar = new LinearLayout(act);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.TOP);
-        body.addView(topBar, UiKit.fullWidthLp(act, 18));
+        body.addView(topBar, UiKit.fullWidthLp(act, 16));
 
         LinearLayout leftCol = new LinearLayout(act);
         leftCol.setOrientation(LinearLayout.VERTICAL);
@@ -107,10 +108,18 @@ public class DashboardView {
         grLp.topMargin = UiKit.dp(act, 8);
         leftCol.addView(tvGreeting, grLp);
 
+        // Right column: Profile icon + compact Cloud Sync status pill
+        LinearLayout rightCol = new LinearLayout(act);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        rightCol.setGravity(Gravity.END);
+        LinearLayout.LayoutParams rcLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rcLp.leftMargin = UiKit.dp(act, 10);
+        topBar.addView(rightCol, rcLp);
+
         UiKit.ProfileIconView btnProfile = new UiKit.ProfileIconView(act);
         int iconSz = UiKit.dp(act, 44);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSz, iconSz);
-        iconLp.leftMargin = UiKit.dp(act, 12);
         iconLp.topMargin = UiKit.dp(act, 2);
         btnProfile.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -118,7 +127,28 @@ public class DashboardView {
                 listener.onOpenProfile();
             }
         });
-        topBar.addView(btnProfile, iconLp);
+        rightCol.addView(btnProfile, iconLp);
+
+        String syncTxt = CloudSync.isBusy() ? "Syncing..." : db.getLastSyncText();
+        boolean isOk = syncTxt.startsWith("Synced");
+        int syncFg = isOk ? p.ok : p.subtext;
+        TextView tvSyncPill = new TextView(act);
+        tvSyncPill.setText("● " + (isOk ? "Synced" : (CloudSync.isBusy() ? "Syncing" : "Sync")));
+        tvSyncPill.setTextColor(syncFg);
+        tvSyncPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        tvSyncPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvSyncPill.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 4), UiKit.dp(act, 9), UiKit.dp(act, 4));
+        tvSyncPill.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 999)));
+        tvSyncPill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                listener.onManualSync();
+            }
+        });
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        spLp.topMargin = UiKit.dp(act, 8);
+        rightCol.addView(tvSyncPill, spLp);
 
         body.addView(statRow(act,
                 "Total Enquiries", String.valueOf(total), "All",

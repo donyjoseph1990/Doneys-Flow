@@ -46,7 +46,7 @@ public class AuthView {
         outer.addView(logo);
 
         TextView sub = new TextView(ctx);
-        sub.setText("Doney's Flow • Showroom Workspace");
+        sub.setText("Doney's Flow • Cloud Synced Workspace");
         sub.setTextColor(p.subtext);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         sub.setGravity(Gravity.CENTER);
@@ -137,7 +137,7 @@ public class AuthView {
         card.addView(etEmail, UiKit.fullWidthLp(ctx, 6));
 
         TextView tvNote = new TextView(ctx);
-        tvNote.setText("Email is used only for Doney's Flow app & user-related mails.");
+        tvNote.setText("Same Phone + Email logs you into your synced data on any device.");
         tvNote.setTextColor(p.muted);
         tvNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         card.addView(tvNote, UiKit.fullWidthLp(ctx, 14));
@@ -159,15 +159,16 @@ public class AuthView {
                 UiKit.styleTab(ctx, tabLog, !isRegister);
                 if (isRegister) {
                     tvTitle.setText("Create your account");
-                    tvDesc.setText("Enter your name, phone number & email to get started.");
+                    tvDesc.setText("Enter your name, phone number & email to sync across devices.");
                     nameBox.setVisibility(View.VISIBLE);
                     btnAction.setText("Create Account");
                 } else {
                     tvTitle.setText("Welcome back");
-                    tvDesc.setText("Login with your registered phone number & email.");
+                    tvDesc.setText("Login with your registered phone number & email on any device.");
                     nameBox.setVisibility(View.GONE);
                     btnAction.setText("Login to Dashboard");
                 }
+                btnAction.setEnabled(true);
                 tvErr.setVisibility(View.GONE);
             }
         };
@@ -191,12 +192,12 @@ public class AuthView {
         btnAction.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String name = etName.getText().toString().trim();
+                final String name = etName.getText().toString().trim();
                 String cc = etCode.getText().toString().trim();
                 if (cc.isEmpty()) cc = "+91";
                 if (!cc.startsWith("+")) cc = "+" + cc;
                 String rawPhone = etPhone.getText().toString().replaceAll("[^0-9]", "");
-                String email = etEmail.getText().toString().trim();
+                final String email = etEmail.getText().toString().trim();
 
                 if (isRegister && name.length() < 2) {
                     tvErr.setText("Please enter your full name.");
@@ -214,20 +215,41 @@ public class AuthView {
                     return;
                 }
 
-                String fullPhone = cc + " " + rawPhone;
+                final String fullPhone = cc + " " + rawPhone;
                 if (isRegister) {
                     db.registerUser(name, fullPhone, email);
                     db.saveSession(name, fullPhone, email);
+                    CloudSync.upsertUserAsync(name, fullPhone, email);
                     listener.onAuthSuccess(name);
                 } else {
                     String savedName = db.findUserName(fullPhone, email);
-                    if (savedName == null) {
-                        tvErr.setText("Account not found. Switch to Register to create one.");
-                        tvErr.setVisibility(View.VISIBLE);
+                    if (savedName != null) {
+                        db.saveSession(savedName, fullPhone, email);
+                        listener.onAuthSuccess(savedName);
                         return;
                     }
-                    db.saveSession(savedName, fullPhone, email);
-                    listener.onAuthSuccess(savedName);
+                    // Not on this device yet — check Supabase cloud account!
+                    btnAction.setEnabled(false);
+                    btnAction.setText("Checking cloud account...");
+                    tvErr.setVisibility(View.GONE);
+                    CloudSync.lookupUser(fullPhone, email, new CloudSync.UserLookupCallback() {
+                        @Override
+                        public void onResult(boolean found, String cloudName, String errorMsg) {
+                            btnAction.setEnabled(true);
+                            btnAction.setText("Login to Dashboard");
+                            if (found && cloudName != null && !cloudName.isEmpty()) {
+                                db.registerUser(cloudName, fullPhone, email);
+                                db.saveSession(cloudName, fullPhone, email);
+                                listener.onAuthSuccess(cloudName);
+                            } else if (errorMsg != null) {
+                                tvErr.setText("Could not reach cloud (" + errorMsg + "). Check internet or Register.");
+                                tvErr.setVisibility(View.VISIBLE);
+                            } else {
+                                tvErr.setText("Account not found. Switch to Register to create one.");
+                                tvErr.setVisibility(View.VISIBLE);
+                            }
+                        }
+                    });
                 }
             }
         });

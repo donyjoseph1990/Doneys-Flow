@@ -4,9 +4,12 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 public class CatalogStore {
     public static final String KIND_SOURCE = "source";
@@ -28,7 +31,6 @@ public class CatalogStore {
     };
 
     private static final String[][] SKODA_VARIANTS = {
-            // Kylaq
             {
                     "Classic 1.0 TSI MT", "Classic+ 1.0 TSI MT", "Classic+ 1.0 TSI AT",
                     "Signature 1.0 TSI MT", "Signature 1.0 TSI AT",
@@ -37,7 +39,6 @@ public class CatalogStore {
                     "Prestige 1.0 TSI MT", "Prestige 1.0 TSI AT",
                     "Prestige+ 1.0 TSI MT", "Prestige+ 1.0 TSI AT"
             },
-            // Kushaq
             {
                     "Classic+ 1.0 TSI MT", "Classic+ 1.0 TSI AT",
                     "Signature 1.0 TSI MT", "Signature 1.0 TSI AT",
@@ -45,7 +46,6 @@ public class CatalogStore {
                     "Prestige 1.0 TSI MT", "Prestige 1.0 TSI AT", "Prestige 1.5 TSI DSG",
                     "Monte Carlo 1.0 TSI AT", "Monte Carlo 1.5 TSI DSG"
             },
-            // Slavia
             {
                     "Classic 1.0 TSI MT", "Classic+ 1.0 TSI MT", "Classic+ 1.0 TSI AT",
                     "Signature 1.0 TSI MT", "Signature 1.0 TSI AT",
@@ -53,21 +53,17 @@ public class CatalogStore {
                     "Prestige 1.0 TSI MT", "Prestige 1.0 TSI AT", "Prestige 1.5 TSI DSG",
                     "Monte Carlo 1.0 TSI AT", "Monte Carlo 1.5 TSI DSG"
             },
-            // Kodiaq
             {
                     "Lounge 2.0 TSI DSG (5-Seat)",
                     "Sportline 2.0 TSI DSG (7-Seat)",
                     "Selection L&K 2.0 TSI DSG (7-Seat)"
             },
-            // Kodiaq RS
             {
                     "RS 2.0 TSI DSG (7-Seat)"
             },
-            // Octavia RS
             {
                     "RS 2.0 TSI DSG"
             },
-            // Superb
             {
                     "L&K 2.0 TSI DSG"
             }
@@ -118,8 +114,10 @@ public class CatalogStore {
 
     public CatalogStore(UserDb db) {
         this.db = db;
-        ensureDefaultOptions();
-        ensureSkodaSeeded();
+        if (db.isLoggedIn()) {
+            ensureDefaultOptions();
+            ensureSkodaSeeded();
+        }
     }
 
     public static String kindModels(String brand) {
@@ -132,6 +130,30 @@ public class CatalogStore {
 
     private static String keyNorm(String s) {
         return s == null ? "" : s.trim().toLowerCase(Locale.US);
+    }
+
+    public String deterministicOptionUid(String kind, String label) {
+        String base = db.getOwnerKey() + "|" + keyNorm(kind) + "|" + keyNorm(label);
+        return "opt_" + shortHash(base);
+    }
+
+    private static String shortHash(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 12 && i < hash.length; i++) {
+                sb.append(String.format(Locale.US, "%02x", hash[i] & 0xff));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return String.valueOf(Math.abs(input.hashCode()));
+        }
+    }
+
+    public void ensureSeedsReady() {
+        ensureDefaultOptions();
+        ensureSkodaSeeded();
     }
 
     private void ensureDefaultOptions() {
@@ -154,15 +176,15 @@ public class CatalogStore {
 
         sqlDb.beginTransaction();
         try {
-            insertOptionIfMissing(sqlDb, KIND_BRAND, "Skoda", 1);
+            insertSeedOptionIfMissing(sqlDb, KIND_BRAND, "Skoda", 1);
             String mKind = kindModels("Skoda");
             for (int i = 0; i < SKODA_MODELS.length; i++) {
                 String model = SKODA_MODELS[i];
-                insertOptionIfMissing(sqlDb, mKind, model, i + 1);
+                insertSeedOptionIfMissing(sqlDb, mKind, model, i + 1);
                 String vKind = kindVariants("Skoda", model);
                 String[] vars = SKODA_VARIANTS[i];
                 for (int j = 0; j < vars.length; j++) {
-                    insertOptionIfMissing(sqlDb, vKind, vars[j], j + 1);
+                    insertSeedOptionIfMissing(sqlDb, vKind, vars[j], j + 1);
                 }
             }
             ContentValues mv = new ContentValues();
@@ -175,7 +197,7 @@ public class CatalogStore {
         }
     }
 
-    private void insertOptionIfMissing(SQLiteDatabase sqlDb, String kind, String label, int order) {
+    private void insertSeedOptionIfMissing(SQLiteDatabase sqlDb, String kind, String label, int order) {
         Cursor c = sqlDb.rawQuery(
                 "SELECT id FROM custom_options WHERE kind = ? AND LOWER(label) = LOWER(?) LIMIT 1",
                 new String[]{kind, label});
@@ -190,6 +212,9 @@ public class CatalogStore {
             cv.put("kind", kind);
             cv.put("label", label);
             cv.put("sort_order", order);
+            cv.put("sync_uid", deterministicOptionUid(kind, label));
+            cv.put("updated_at", 1L);
+            cv.put("deleted", 0);
             sqlDb.insert("custom_options", null, cv);
         }
     }
@@ -213,6 +238,9 @@ public class CatalogStore {
                     cv.put("kind", kind);
                     cv.put("label", defaults[i]);
                     cv.put("sort_order", i + 1);
+                    cv.put("sync_uid", deterministicOptionUid(kind, defaults[i]));
+                    cv.put("updated_at", 1L);
+                    cv.put("deleted", 0);
                     sqlDb.insert("custom_options", null, cv);
                 }
                 sqlDb.setTransactionSuccessful();
@@ -256,7 +284,7 @@ public class CatalogStore {
         }
     }
 
-    // ---- Custom Options (Source / Purchase Type / Brand / Model / Variant) ----
+    // ---- Custom Options ----
 
     public List<OptionItem> getOptions(String kind) {
         if (KIND_SOURCE.equals(kind) || KIND_FINANCE.equals(kind)) {
@@ -266,7 +294,8 @@ public class CatalogStore {
         }
         List<OptionItem> list = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT id, kind, label, sort_order FROM custom_options WHERE kind = ? ORDER BY sort_order ASC, id ASC",
+                "SELECT id, kind, label, sort_order FROM custom_options "
+                        + "WHERE kind = ? AND COALESCE(deleted, 0) = 0 ORDER BY sort_order ASC, id ASC",
                 new String[]{kind});
         try {
             while (c.moveToNext()) {
@@ -295,17 +324,41 @@ public class CatalogStore {
     public boolean addOption(String kind, String label) {
         String clean = safe(label);
         if (clean.isEmpty()) return false;
+        long now = System.currentTimeMillis();
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+
+        Cursor c = sqlDb.rawQuery(
+                "SELECT id, COALESCE(deleted, 0) FROM custom_options WHERE kind = ? AND LOWER(label) = LOWER(?) LIMIT 1",
+                new String[]{kind, clean});
+        try {
+            if (c.moveToFirst()) {
+                long existingId = c.getLong(0);
+                int del = c.getInt(1);
+                if (del == 0) return false;
+                ContentValues revive = new ContentValues();
+                revive.put("label", clean);
+                revive.put("deleted", 0);
+                revive.put("updated_at", now);
+                sqlDb.update("custom_options", revive, "id = ?", new String[]{String.valueOf(existingId)});
+                return true;
+            }
+        } finally {
+            c.close();
+        }
+
         List<OptionItem> existing = getOptions(kind);
         int maxOrder = 0;
         for (OptionItem o : existing) {
-            if (o.label.equalsIgnoreCase(clean)) return false;
             if (o.sortOrder > maxOrder) maxOrder = o.sortOrder;
         }
         ContentValues cv = new ContentValues();
         cv.put("kind", kind);
         cv.put("label", clean);
         cv.put("sort_order", maxOrder + 1);
-        db.getWritableDatabase().insert("custom_options", null, cv);
+        cv.put("sync_uid", deterministicOptionUid(kind, clean));
+        cv.put("updated_at", now);
+        cv.put("deleted", 0);
+        sqlDb.insert("custom_options", null, cv);
         return true;
     }
 
@@ -318,11 +371,13 @@ public class CatalogStore {
             if (o.id == id) oldLabel = o.label;
             if (o.id != id && o.label.equalsIgnoreCase(clean)) return false;
         }
+        long now = System.currentTimeMillis();
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         sqlDb.beginTransaction();
         try {
             ContentValues cv = new ContentValues();
             cv.put("label", clean);
+            cv.put("updated_at", now);
             sqlDb.update("custom_options", cv, "id = ?", new String[]{String.valueOf(id)});
 
             if (!oldLabel.isEmpty() && !keyNorm(oldLabel).equals(keyNorm(clean))) {
@@ -331,17 +386,19 @@ public class CatalogStore {
                     String newM = kindModels(clean);
                     ContentValues mcv = new ContentValues();
                     mcv.put("kind", newM);
+                    mcv.put("updated_at", now);
                     sqlDb.update("custom_options", mcv, "kind = ?", new String[]{oldM});
 
                     String oldVPref = PREFIX_VARIANT + keyNorm(oldLabel) + ":";
                     String newVPref = PREFIX_VARIANT + keyNorm(clean) + ":";
-                    migrateKindPrefix(sqlDb, oldVPref, newVPref);
+                    migrateKindPrefix(sqlDb, oldVPref, newVPref, now);
                 } else if (kind.startsWith(PREFIX_MODEL)) {
                     String brandKey = kind.substring(PREFIX_MODEL.length());
                     String oldV = PREFIX_VARIANT + brandKey + ":" + keyNorm(oldLabel);
                     String newV = PREFIX_VARIANT + brandKey + ":" + keyNorm(clean);
                     ContentValues vcv = new ContentValues();
                     vcv.put("kind", newV);
+                    vcv.put("updated_at", now);
                     sqlDb.update("custom_options", vcv, "kind = ?", new String[]{oldV});
                 }
             }
@@ -352,7 +409,7 @@ public class CatalogStore {
         return true;
     }
 
-    private void migrateKindPrefix(SQLiteDatabase sqlDb, String oldPrefix, String newPrefix) {
+    private void migrateKindPrefix(SQLiteDatabase sqlDb, String oldPrefix, String newPrefix, long now) {
         List<Long> ids = new ArrayList<>();
         List<String> newKinds = new ArrayList<>();
         Cursor c = sqlDb.rawQuery(
@@ -373,6 +430,7 @@ public class CatalogStore {
         for (int i = 0; i < ids.size(); i++) {
             ContentValues cv = new ContentValues();
             cv.put("kind", newKinds.get(i));
+            cv.put("updated_at", now);
             sqlDb.update("custom_options", cv, "id = ?", new String[]{String.valueOf(ids.get(i))});
         }
     }
@@ -382,16 +440,20 @@ public class CatalogStore {
         if (mustKeepOne && getOptions(kind).size() <= 1) {
             return false;
         }
-        db.getWritableDatabase().delete("custom_options", "id = ?", new String[]{String.valueOf(id)});
+        ContentValues cv = new ContentValues();
+        cv.put("deleted", 1);
+        cv.put("updated_at", System.currentTimeMillis());
+        db.getWritableDatabase().update("custom_options", cv, "id = ?", new String[]{String.valueOf(id)});
         return true;
     }
 
-    // ---- Customers (App-Only Directory) ----
+    // ---- Customers ----
 
     public List<Customer> getCustomers() {
         List<Customer> list = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT id, name, phone, city, notes, created_at FROM customers ORDER BY id DESC", null);
+                "SELECT id, name, phone, city, notes, created_at FROM customers "
+                        + "WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Customer cu = new Customer();
@@ -410,23 +472,30 @@ public class CatalogStore {
     }
 
     public long saveCustomer(Customer cu) {
+        long now = System.currentTimeMillis();
         ContentValues cv = new ContentValues();
         cv.put("name", safe(cu.name));
         cv.put("phone", safe(cu.phone));
         cv.put("city", safe(cu.city));
         cv.put("notes", safe(cu.notes));
+        cv.put("updated_at", now);
+        cv.put("deleted", 0);
         if (cu.id > 0) {
             db.getWritableDatabase().update("customers", cv, "id = ?", new String[]{String.valueOf(cu.id)});
             return cu.id;
         }
         cv.put("created_at", cu.createdAt.isEmpty() ? EnquiryStore.todayIso() : cu.createdAt);
+        cv.put("sync_uid", "cus_" + UUID.randomUUID().toString());
         long id = db.getWritableDatabase().insert("customers", null, cv);
         cu.id = id;
         return id;
     }
 
     public void deleteCustomer(long id) {
-        db.getWritableDatabase().delete("customers", "id = ?", new String[]{String.valueOf(id)});
+        ContentValues cv = new ContentValues();
+        cv.put("deleted", 1);
+        cv.put("updated_at", System.currentTimeMillis());
+        db.getWritableDatabase().update("customers", cv, "id = ?", new String[]{String.valueOf(id)});
     }
 
     public void syncCustomerFromEnquiry(String name, String phone, String city) {
@@ -450,7 +519,8 @@ public class CatalogStore {
         String target = digitsOnly(phone);
         if (target.isEmpty()) return 0;
         int count = 0;
-        Cursor c = db.getReadableDatabase().rawQuery("SELECT phone FROM enquiries", null);
+        Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT phone FROM enquiries WHERE COALESCE(deleted, 0) = 0", null);
         try {
             while (c.moveToNext()) {
                 if (digitsOnly(c.getString(0)).equals(target)) count++;
@@ -461,13 +531,13 @@ public class CatalogStore {
         return count;
     }
 
-    // ---- Vehicles Catalog ----
+    // ---- Vehicles ----
 
     public List<Vehicle> getVehicles() {
         List<Vehicle> list = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, brand, model, variant, fuel, price, stock, td_available, notes, created_at "
-                        + "FROM vehicles ORDER BY id DESC", null);
+                        + "FROM vehicles WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Vehicle v = new Vehicle();
@@ -504,6 +574,7 @@ public class CatalogStore {
     }
 
     public long saveVehicle(Vehicle v) {
+        long now = System.currentTimeMillis();
         ContentValues cv = new ContentValues();
         cv.put("brand", safe(v.brand));
         cv.put("model", safe(v.model));
@@ -513,11 +584,14 @@ public class CatalogStore {
         cv.put("stock", safe(v.stock).isEmpty() ? "In Stock" : safe(v.stock));
         cv.put("td_available", v.tdAvailable ? 1 : 0);
         cv.put("notes", safe(v.notes));
+        cv.put("updated_at", now);
+        cv.put("deleted", 0);
         if (v.id > 0) {
             db.getWritableDatabase().update("vehicles", cv, "id = ?", new String[]{String.valueOf(v.id)});
             return v.id;
         }
         cv.put("created_at", v.createdAt.isEmpty() ? EnquiryStore.todayIso() : v.createdAt);
+        cv.put("sync_uid", "veh_" + UUID.randomUUID().toString());
         long id = db.getWritableDatabase().insert("vehicles", null, cv);
         v.id = id;
         return id;
@@ -526,11 +600,15 @@ public class CatalogStore {
     public void updateVehicleTd(long id, boolean available) {
         ContentValues cv = new ContentValues();
         cv.put("td_available", available ? 1 : 0);
+        cv.put("updated_at", System.currentTimeMillis());
         db.getWritableDatabase().update("vehicles", cv, "id = ?", new String[]{String.valueOf(id)});
     }
 
     public void deleteVehicle(long id) {
-        db.getWritableDatabase().delete("vehicles", "id = ?", new String[]{String.valueOf(id)});
+        ContentValues cv = new ContentValues();
+        cv.put("deleted", 1);
+        cv.put("updated_at", System.currentTimeMillis());
+        db.getWritableDatabase().update("vehicles", cv, "id = ?", new String[]{String.valueOf(id)});
     }
 
     public static String digitsOnly(String s) {

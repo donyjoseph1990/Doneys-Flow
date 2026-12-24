@@ -7,9 +7,14 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
-    private static final int DB_VERSION = 3;
+    private static final int DB_VERSION = 4;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
@@ -51,14 +56,21 @@ public class UserDb extends SQLiteOpenHelper {
                 + "remark TEXT, "
                 + "test_drive INTEGER DEFAULT 0, "
                 + "home_meet INTEGER DEFAULT 0, "
-                + "created_at TEXT)");
+                + "created_at TEXT, "
+                + "sync_uid TEXT, "
+                + "updated_at INTEGER DEFAULT 0, "
+                + "deleted INTEGER DEFAULT 0)");
 
         d.execSQL("CREATE TABLE IF NOT EXISTS follow_up_logs ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "enquiry_id INTEGER NOT NULL, "
                 + "log_date TEXT, "
                 + "status TEXT, "
-                + "remark TEXT)");
+                + "remark TEXT, "
+                + "sync_uid TEXT, "
+                + "enquiry_uid TEXT, "
+                + "updated_at INTEGER DEFAULT 0, "
+                + "deleted INTEGER DEFAULT 0)");
 
         d.execSQL("CREATE TABLE IF NOT EXISTS customers ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -66,7 +78,10 @@ public class UserDb extends SQLiteOpenHelper {
                 + "phone TEXT NOT NULL, "
                 + "city TEXT, "
                 + "notes TEXT, "
-                + "created_at TEXT)");
+                + "created_at TEXT, "
+                + "sync_uid TEXT, "
+                + "updated_at INTEGER DEFAULT 0, "
+                + "deleted INTEGER DEFAULT 0)");
 
         d.execSQL("CREATE TABLE IF NOT EXISTS vehicles ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -78,35 +93,112 @@ public class UserDb extends SQLiteOpenHelper {
                 + "stock TEXT, "
                 + "td_available INTEGER DEFAULT 1, "
                 + "notes TEXT, "
-                + "created_at TEXT)");
+                + "created_at TEXT, "
+                + "sync_uid TEXT, "
+                + "updated_at INTEGER DEFAULT 0, "
+                + "deleted INTEGER DEFAULT 0)");
 
         d.execSQL("CREATE TABLE IF NOT EXISTS custom_options ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "kind TEXT NOT NULL, "
                 + "label TEXT NOT NULL, "
-                + "sort_order INTEGER DEFAULT 0)");
+                + "sort_order INTEGER DEFAULT 0, "
+                + "sync_uid TEXT, "
+                + "updated_at INTEGER DEFAULT 0, "
+                + "deleted INTEGER DEFAULT 0)");
 
         d.execSQL("CREATE TABLE IF NOT EXISTS meta ("
                 + "k TEXT PRIMARY KEY, "
                 + "v TEXT)");
+
+        // Safe column additions for upgrades from v1/v2/v3
+        String[] syncTables = {"enquiries", "follow_up_logs", "customers", "vehicles", "custom_options"};
+        for (String tbl : syncTables) {
+            ensureColumn(d, tbl, "sync_uid", "TEXT");
+            ensureColumn(d, tbl, "updated_at", "INTEGER DEFAULT 0");
+            ensureColumn(d, tbl, "deleted", "INTEGER DEFAULT 0");
+        }
+        ensureColumn(d, "follow_up_logs", "enquiry_uid", "TEXT");
+
+        backfillSyncIds(d);
+    }
+
+    private void ensureColumn(SQLiteDatabase d, String table, String col, String def) {
+        Set<String> cols = new HashSet<>();
+        Cursor c = d.rawQuery("PRAGMA table_info(" + table + ")", null);
+        try {
+            while (c.moveToNext()) {
+                String name = c.getString(1);
+                if (name != null) cols.add(name.toLowerCase(Locale.US));
+            }
+        } finally {
+            c.close();
+        }
+        if (!cols.contains(col.toLowerCase(Locale.US))) {
+            d.execSQL("ALTER TABLE " + table + " ADD COLUMN " + col + " " + def);
+        }
+    }
+
+    public void backfillSyncIds(SQLiteDatabase d) {
+        long now = System.currentTimeMillis();
+        backfillTable(d, "enquiries", "enq_", now);
+        backfillTable(d, "customers", "cus_", now);
+        backfillTable(d, "vehicles", "veh_", now);
+        backfillTable(d, "follow_up_logs", "log_", now);
+
+        // Link follow_up_logs.enquiry_uid to parent enquiries.sync_uid
+        d.execSQL("UPDATE follow_up_logs SET enquiry_uid = ("
+                + "SELECT e.sync_uid FROM enquiries e WHERE e.id = follow_up_logs.enquiry_id LIMIT 1"
+                + ") WHERE enquiry_uid IS NULL OR enquiry_uid = ''");
+    }
+
+    private void backfillTable(SQLiteDatabase d, String table, String prefix, long now) {
+        Cursor c = d.rawQuery(
+                "SELECT id FROM " + table + " WHERE sync_uid IS NULL OR sync_uid = ''", null);
+        try {
+            while (c.moveToNext()) {
+                long id = c.getLong(0);
+                ContentValues cv = new ContentValues();
+                cv.put("sync_uid", prefix + UUID.randomUUID().toString());
+                cv.put("updated_at", now);
+                d.update(table, cv, "id = ?", new String[]{String.valueOf(id)});
+            }
+        } finally {
+            c.close();
+        }
+    }
+
+    public static String computeOwnerKey(String phone, String email) {
+        String digits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+        String em = email == null ? "" : email.trim().toLowerCase(Locale.US);
+        return digits + "|" + em;
+    }
+
+    public String getOwnerKey() {
+        return computeOwnerKey(getSessionPhone(), getSessionEmail());
     }
 
     public void registerUser(String name, String phone, String email) {
         ContentValues cv = new ContentValues();
         cv.put("name", name.trim());
         cv.put("phone", phone.trim());
-        cv.put("email", email.trim().toLowerCase());
+        cv.put("email", email.trim().toLowerCase(Locale.US));
         cv.put("created_at", System.currentTimeMillis());
         getWritableDatabase().insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
     public String findUserName(String phone, String email) {
+        String cleanDigits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT name FROM users WHERE phone = ? AND LOWER(email) = LOWER(?) LIMIT 1",
-                new String[]{phone.trim(), email.trim()});
+                "SELECT name, phone FROM users WHERE LOWER(email) = LOWER(?)",
+                new String[]{email.trim()});
         try {
-            if (c.moveToFirst()) {
-                return c.getString(0);
+            while (c.moveToNext()) {
+                String rowPhone = c.getString(1);
+                String rowDigits = rowPhone == null ? "" : rowPhone.replaceAll("[^0-9]", "");
+                if (rowDigits.equals(cleanDigits)) {
+                    return c.getString(0);
+                }
             }
             return null;
         } finally {
@@ -119,7 +211,7 @@ public class UserDb extends SQLiteOpenHelper {
         ContentValues cv = new ContentValues();
         cv.put("name", newName.trim());
         cv.put("phone", newPhone.trim());
-        cv.put("email", newEmail.trim().toLowerCase());
+        cv.put("email", newEmail.trim().toLowerCase(Locale.US));
         int rows = 0;
         if (oldPhone != null && !oldPhone.trim().isEmpty()) {
             rows = d.update("users", cv, "phone = ?", new String[]{oldPhone.trim()});
@@ -137,8 +229,17 @@ public class UserDb extends SQLiteOpenHelper {
                 .putBoolean("logged_in", true)
                 .putString("user_name", name.trim())
                 .putString("user_phone", phone.trim())
-                .putString("user_email", email.trim().toLowerCase())
+                .putString("user_email", email.trim().toLowerCase(Locale.US))
+                .putLong("user_updated_at", System.currentTimeMillis())
                 .apply();
+    }
+
+    public long getUserUpdatedAt() {
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("user_updated_at", 0L);
+    }
+
+    public void setUserUpdatedAt(long ts) {
+        appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("user_updated_at", ts).apply();
     }
 
     public boolean isLoggedIn() {
@@ -157,8 +258,36 @@ public class UserDb extends SQLiteOpenHelper {
         return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("user_email", "");
     }
 
+    public String getLastSyncText() {
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last_sync_text", "Not synced yet");
+    }
+
+    public void setLastSyncText(String txt) {
+        appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString("last_sync_text", txt).apply();
+    }
+
     public void clearSession() {
         appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean("logged_in", false).apply();
+                .edit()
+                .putBoolean("logged_in", false)
+                .remove("last_sync_text")
+                .apply();
+    }
+
+    public void clearWorkspaceData() {
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransaction();
+        try {
+            d.delete("follow_up_logs", null, null);
+            d.delete("enquiries", null, null);
+            d.delete("customers", null, null);
+            d.delete("vehicles", null, null);
+            d.delete("custom_options", null, null);
+            d.delete("meta", null, null);
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
     }
 }

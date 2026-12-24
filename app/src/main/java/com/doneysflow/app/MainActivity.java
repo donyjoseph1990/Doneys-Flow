@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private String vehFilter = "All";
     private boolean onProfileScreen = false;
     private ScrollView activeTabScroll;
+    private long lastResumeSyncAt = 0L;
 
     private final List<NavTabRef> navRefs = new ArrayList<>();
 
@@ -93,6 +94,7 @@ public class MainActivity extends Activity {
 
             if (db.isLoggedIn()) {
                 showMainTab(activeTab, false, 0);
+                triggerCloudSync(false);
             } else {
                 showAuth();
             }
@@ -102,6 +104,36 @@ public class MainActivity extends Activity {
         } catch (Throwable ex) {
             showStartupError(ex);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (db != null && db.isLoggedIn()) {
+            long now = System.currentTimeMillis();
+            if (now - lastResumeSyncAt > 20000L) {
+                lastResumeSyncAt = now;
+                triggerCloudSync(false);
+            }
+        }
+    }
+
+    private void triggerCloudSync(final boolean showToast) {
+        if (db == null || !db.isLoggedIn()) return;
+        CloudSync.syncNow(db, catalog, new CloudSync.SyncCallback() {
+            @Override
+            public void onComplete(boolean ok, boolean dataChanged, String message) {
+                if (isFinishing() || isDestroyed()) return;
+                if (showToast) {
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
+                }
+                if (!onProfileScreen && db != null && db.isLoggedIn()
+                        && (dataChanged || activeTab == TAB_HOME || showToast)) {
+                    int y = activeTabScroll != null ? activeTabScroll.getScrollY() : 0;
+                    showMainTab(activeTab, false, y);
+                }
+            }
+        });
     }
 
     private void showStartupError(Throwable ex) {
@@ -237,6 +269,7 @@ public class MainActivity extends Activity {
             public void onAuthSuccess(String userName) {
                 activeTab = TAB_HOME;
                 showMainTab(TAB_HOME, true, 0);
+                triggerCloudSync(false);
             }
         });
         screenSlot.addView(v, new FrameLayout.LayoutParams(
@@ -254,11 +287,12 @@ public class MainActivity extends Activity {
         setChromeVisible(true);
         screenSlot.removeAllViews();
 
-        final Runnable refreshSameTab = new Runnable() {
+        final Runnable refreshAndSync = new Runnable() {
             @Override
             public void run() {
                 int y = activeTabScroll != null ? activeTabScroll.getScrollY() : 0;
                 showMainTab(activeTab, false, y);
+                triggerCloudSync(false);
             }
         };
 
@@ -277,7 +311,13 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onDataChanged() {
-                    refreshSameTab.run();
+                    refreshAndSync.run();
+                }
+
+                @Override
+                public void onManualSync() {
+                    Toast.makeText(MainActivity.this, "Syncing with cloud...", Toast.LENGTH_SHORT).show();
+                    triggerCloudSync(true);
                 }
             });
             screenSlot.addView(v, new FrameLayout.LayoutParams(
@@ -319,7 +359,7 @@ public class MainActivity extends Activity {
                                 showMainTab(TAB_ENQUIRIES, false, 0);
                             }
                         },
-                        refreshSameTab);
+                        refreshAndSync);
             } else if (tab == TAB_CUSTOMERS) {
                 inner = CatalogViews.buildCustomersTab(this, store, catalog, custFilter,
                         new CatalogViews.FilterCb() {
@@ -329,7 +369,7 @@ public class MainActivity extends Activity {
                                 showMainTab(TAB_CUSTOMERS, false, 0);
                             }
                         },
-                        refreshSameTab);
+                        refreshAndSync);
             } else if (tab == TAB_VEHICLES) {
                 inner = CatalogViews.buildVehiclesTab(this, catalog, vehFilter,
                         new CatalogViews.FilterCb() {
@@ -339,7 +379,7 @@ public class MainActivity extends Activity {
                                 showMainTab(TAB_VEHICLES, false, 0);
                             }
                         },
-                        refreshSameTab);
+                        refreshAndSync);
             } else {
                 inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 3", "Records & Backup",
                         "Full reports, tools & backups coming in Phase 3.",
@@ -385,7 +425,13 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onProfileOrOptionsChanged() {
+                triggerCloudSync(false);
+            }
+
+            @Override
             public void onLogout() {
+                db.clearWorkspaceData();
                 db.clearSession();
                 showAuth();
                 playFlowSplash();
