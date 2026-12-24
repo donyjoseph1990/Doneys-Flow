@@ -1,0 +1,86 @@
+package com.doneysflow.app;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+public class UserDb extends SQLiteOpenHelper {
+    private static final String PREFS = "doneys_flow_prefs";
+    private final Context appCtx;
+
+    public UserDb(Context ctx) {
+        super(ctx.getApplicationContext(), "doneys_flow.db", null, 1);
+        this.appCtx = ctx.getApplicationContext();
+    }
+
+    @Override
+    public void onCreate(SQLiteDatabase d) {
+        d.execSQL("CREATE TABLE IF NOT EXISTS users ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "name TEXT NOT NULL, "
+                + "phone TEXT UNIQUE NOT NULL, "
+                + "email TEXT NOT NULL, "
+                + "created_at INTEGER)");
+    }
+
+    @Override
+    public void onUpgrade(SQLiteDatabase d, int oldVersion, int newVersion) {
+    }
+
+    public void registerUser(String name, String phone, String email) {
+        ContentValues cv = new ContentValues();
+        cv.put("name", name.trim());
+        cv.put("phone", phone.trim());
+        cv.put("email", email.trim().toLowerCase());
+        cv.put("created_at", System.currentTimeMillis());
+        getWritableDatabase().insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public String findUserName(String phone, String email) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT name FROM users WHERE phone = ? AND LOWER(email) = LOWER(?) LIMIT 1",
+                new String[]{phone.trim(), email.trim()});
+        try {
+            if (c.moveToFirst()) {
+                return c.getString(0);
+            }
+            return null;
+        } finally {
+            c.close();
+        }
+    }
+
+    public void saveSession(String name, String phone, String email) {
+        SharedPreferences sp = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        sp.edit()
+                .putBoolean("logged_in", true)
+                .putString("user_name", name.trim())
+                .putString("user_phone", phone.trim())
+                .putString("user_email", email.trim().toLowerCase())
+                .apply();
+    }
+
+    public boolean isLoggedIn() {
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("logged_in", false);
+    }
+
+    public String getSessionName() {
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("user_name", "User");
+    }
+
+    public String getSessionPhone() {
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("user_phone", "");
+    }
+
+    public String getSessionEmail() {
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("user_email", "");
+    }
+
+    public void clearSession() {
+        appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean("logged_in", false).apply();
+    }
+}

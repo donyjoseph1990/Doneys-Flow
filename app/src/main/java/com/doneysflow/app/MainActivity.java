@@ -1,102 +1,176 @@
 package com.doneysflow.app;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.app.Activity;
-import android.content.ContentValues;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteOpenHelper;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private FlowDb db;
-    private LinearLayout listBox;
+    private UserDb db;
+    private FrameLayout rootFrame;
+    private FrameLayout contentLayer;
+    private FrameLayout splashLayer;
+    private FlowWaveView splashWave;
 
-    static class FlowDb extends SQLiteOpenHelper {
-        FlowDb(Activity ctx) { super(ctx, "doneys_flow.db", null, 1); }
-        @Override public void onCreate(SQLiteDatabase d) {
-            d.execSQL("CREATE TABLE enquiries (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, status TEXT, remark TEXT, next_date TEXT, test_drive INTEGER, f2f_meet INTEGER)");
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        db = new UserDb(this);
+
+        rootFrame = new FrameLayout(this);
+        rootFrame.setBackgroundColor(UiKit.COL_BG);
+
+        contentLayer = new FrameLayout(this);
+        UiKit.applySafeInsets(contentLayer);
+        rootFrame.addView(contentLayer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (db.isLoggedIn()) {
+            showDashboard(false);
+        } else {
+            showAuth();
         }
-        @Override public void onUpgrade(SQLiteDatabase d, int o, int n) {}
+
+        playFlowSplash();
+        setContentView(rootFrame);
     }
 
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        db = new FlowDb(this);
+    @Override
+    protected void onDestroy() {
+        if (splashWave != null) {
+            splashWave.stopWave();
+        }
+        super.onDestroy();
+    }
 
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(Color.parseColor("#0E1117"));
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(36, 48, 36, 64);
-        sv.addView(root);
-
-        TextView title = new TextView(this);
-        title.setText("Doney's Flow");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(24f);
-        root.addView(title);
-
-        final EditText etName = new EditText(this); etName.setHint("Customer / Enquiry"); etName.setTextColor(Color.WHITE); etName.setHintTextColor(Color.GRAY);
-        final EditText etStatus = new EditText(this); etStatus.setHint("Status (Hot / Warm / Booked)"); etStatus.setTextColor(Color.WHITE); etStatus.setHintTextColor(Color.GRAY);
-        final EditText etRemark = new EditText(this); etRemark.setHint("Remark"); etRemark.setTextColor(Color.WHITE); etRemark.setHintTextColor(Color.GRAY);
-        final EditText etNext = new EditText(this); etNext.setHint("Next Follow-up Date (YYYY-MM-DD)"); etNext.setTextColor(Color.WHITE); etNext.setHintTextColor(Color.GRAY);
-        final CheckBox cbTd = new CheckBox(this); cbTd.setText("Test Drive (Yes/No)"); cbTd.setTextColor(Color.WHITE);
-        final CheckBox cbF2f = new CheckBox(this); cbF2f.setText("Home / F2F Meet (Yes/No)"); cbF2f.setTextColor(Color.WHITE);
-
-        Button btnSave = new Button(this);
-        btnSave.setText("+ Save Enquiry");
-        root.addView(etName); root.addView(etStatus); root.addView(etRemark); root.addView(etNext);
-        root.addView(cbTd); root.addView(cbF2f); root.addView(btnSave);
-
-        listBox = new LinearLayout(this);
-        listBox.setOrientation(LinearLayout.VERTICAL);
-        listBox.setPadding(0, 28, 0, 0);
-        root.addView(listBox);
-
-        btnSave.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String n = etName.getText().toString().trim();
-                if (n.isEmpty()) { Toast.makeText(MainActivity.this, "Enter enquiry name", Toast.LENGTH_SHORT).show(); return; }
-                ContentValues cv = new ContentValues();
-                cv.put("name", n);
-                cv.put("status", etStatus.getText().toString().trim());
-                cv.put("remark", etRemark.getText().toString().trim());
-                cv.put("next_date", etNext.getText().toString().trim());
-                cv.put("test_drive", cbTd.isChecked() ? 1 : 0);
-                cv.put("f2f_meet", cbF2f.isChecked() ? 1 : 0);
-                db.getWritableDatabase().insert("enquiries", null, cv);
-                etName.setText(""); etRemark.setText("");
-                refreshList();
+    private void showAuth() {
+        contentLayer.removeAllViews();
+        View v = new AuthView().build(this, db, new AuthView.Listener() {
+            @Override
+            public void onAuthSuccess(String userName) {
+                showDashboard(true);
             }
         });
-
-        refreshList();
-        setContentView(sv);
+        contentLayer.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private void refreshList() {
-        listBox.removeAllViews();
-        Cursor c = db.getReadableDatabase().rawQuery("SELECT name, status, remark, next_date, test_drive, f2f_meet FROM enquiries ORDER BY id DESC", null);
-        try {
-            while (c.moveToNext()) {
-                TextView row = new TextView(this);
-                row.setTextColor(Color.parseColor("#E2E8F0"));
-                row.setPadding(0, 14, 0, 14);
-                row.setText(c.getString(0) + " • " + c.getString(1) + "\nNext: " + c.getString(3)
-                        + " | TD: " + (c.getInt(4) == 1 ? "Yes" : "No")
-                        + " | F2F: " + (c.getInt(5) == 1 ? "Yes" : "No")
-                        + "\n" + c.getString(2));
-                listBox.addView(row);
+    private void showDashboard(boolean showWelcome) {
+        contentLayer.removeAllViews();
+        View v = new DashboardView().build(this, db, showWelcome, new DashboardView.Listener() {
+            @Override
+            public void onLogout() {
+                db.clearSession();
+                showAuth();
+                playFlowSplash();
             }
-        } finally { c.close(); }
+        });
+        contentLayer.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void playFlowSplash() {
+        if (splashLayer != null) {
+            rootFrame.removeView(splashLayer);
+        }
+        splashLayer = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#060A13"), Color.parseColor("#0D1526"), Color.parseColor("#060A13")});
+        splashLayer.setBackground(bg);
+        splashLayer.setClickable(true);
+
+        LinearLayout center = new LinearLayout(this);
+        center.setOrientation(LinearLayout.VERTICAL);
+        center.setGravity(Gravity.CENTER);
+        splashLayer.addView(center, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+        TextView tvBrand = new TextView(this);
+        tvBrand.setText("DONEY'S");
+        tvBrand.setTextColor(UiKit.COL_SUBTEXT);
+        tvBrand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvBrand.setLetterSpacing(0.45f);
+        tvBrand.setGravity(Gravity.CENTER);
+        tvBrand.setAlpha(0f);
+
+        TextView tvFlow = new TextView(this);
+        tvFlow.setText("flow");
+        tvFlow.setTextColor(UiKit.COL_TEXT);
+        tvFlow.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        tvFlow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 62f);
+        tvFlow.setLetterSpacing(0.12f);
+        tvFlow.setGravity(Gravity.CENTER);
+        tvFlow.setAlpha(0f);
+        tvFlow.setScaleX(0.8f);
+        tvFlow.setScaleY(0.8f);
+        float startY = (float) UiKit.dp(this, 26);
+        tvFlow.setTranslationY(startY);
+
+        splashWave = new FlowWaveView(this);
+        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(UiKit.dp(this, 220), UiKit.dp(this, 38));
+        wLp.topMargin = UiKit.dp(this, 4);
+        splashWave.setAlpha(0f);
+        splashWave.setScaleX(0.2f);
+
+        center.addView(tvBrand);
+        center.addView(tvFlow);
+        center.addView(splashWave, wLp);
+        rootFrame.addView(splashLayer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        splashWave.startWave();
+
+        AnimatorSet intro = new AnimatorSet();
+        intro.playTogether(
+                ObjectAnimator.ofFloat(tvBrand, "alpha", 0f, 0.85f).setDuration(650L),
+                ObjectAnimator.ofFloat(tvFlow, "alpha", 0f, 1f).setDuration(750L),
+                ObjectAnimator.ofFloat(tvFlow, "scaleX", 0.8f, 1f).setDuration(800L),
+                ObjectAnimator.ofFloat(tvFlow, "scaleY", 0.8f, 1f).setDuration(800L),
+                ObjectAnimator.ofFloat(tvFlow, "translationY", startY, 0f).setDuration(800L),
+                ObjectAnimator.ofFloat(splashWave, "alpha", 0f, 1f).setDuration(850L),
+                ObjectAnimator.ofFloat(splashWave, "scaleX", 0.2f, 1f).setDuration(850L)
+        );
+        intro.setInterpolator(new DecelerateInterpolator(2f));
+
+        AnimatorSet hold = new AnimatorSet();
+        hold.playTogether(ObjectAnimator.ofFloat(tvFlow, "alpha", 1f, 0.92f, 1f).setDuration(850L));
+
+        AnimatorSet outro = new AnimatorSet();
+        outro.playTogether(
+                ObjectAnimator.ofFloat(tvFlow, "scaleX", 1f, 1.08f).setDuration(460L),
+                ObjectAnimator.ofFloat(tvFlow, "scaleY", 1f, 1.08f).setDuration(460L),
+                ObjectAnimator.ofFloat(splashLayer, "alpha", 1f, 0f).setDuration(460L)
+        );
+
+        AnimatorSet full = new AnimatorSet();
+        full.playSequentially(intro, hold, outro);
+        full.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (splashWave != null) {
+                    splashWave.stopWave();
+                }
+                if (splashLayer != null) {
+                    splashLayer.setVisibility(View.GONE);
+                    rootFrame.removeView(splashLayer);
+                    splashLayer = null;
+                }
+            }
+        });
+        full.start();
     }
 }
