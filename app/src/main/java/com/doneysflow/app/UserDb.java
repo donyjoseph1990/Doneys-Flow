@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
-    private static final int DB_VERSION = 2;
+    private static final int DB_VERSION = 3;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
@@ -59,6 +59,32 @@ public class UserDb extends SQLiteOpenHelper {
                 + "log_date TEXT, "
                 + "status TEXT, "
                 + "remark TEXT)");
+
+        d.execSQL("CREATE TABLE IF NOT EXISTS customers ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "name TEXT NOT NULL, "
+                + "phone TEXT NOT NULL, "
+                + "city TEXT, "
+                + "notes TEXT, "
+                + "created_at TEXT)");
+
+        d.execSQL("CREATE TABLE IF NOT EXISTS vehicles ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "brand TEXT, "
+                + "model TEXT NOT NULL, "
+                + "variant TEXT, "
+                + "fuel TEXT, "
+                + "price TEXT, "
+                + "stock TEXT, "
+                + "td_available INTEGER DEFAULT 1, "
+                + "notes TEXT, "
+                + "created_at TEXT)");
+
+        d.execSQL("CREATE TABLE IF NOT EXISTS custom_options ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "kind TEXT NOT NULL, "
+                + "label TEXT NOT NULL, "
+                + "sort_order INTEGER DEFAULT 0)");
 
         d.execSQL("CREATE TABLE IF NOT EXISTS meta ("
                 + "k TEXT PRIMARY KEY, "

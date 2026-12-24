@@ -82,6 +82,7 @@ public class EnquiryViews {
     }
 
     public static LinearLayout buildEnquiriesTab(final Activity act, final EnquiryStore store,
+                                                 final CatalogStore catalog,
                                                  final String activeFilter, final String activeSort,
                                                  final FilterListener fl, final Runnable onChanged) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
@@ -109,7 +110,7 @@ public class EnquiryViews {
         TextView btnAdd = filledChip(act, p, "+ Enquiry", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                EnquiryDialogs.showEnquiryDialog(act, store, null, onChanged);
+                EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, onChanged);
             }
         });
         LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
@@ -189,7 +190,7 @@ public class EnquiryViews {
             cta.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    EnquiryDialogs.showEnquiryDialog(act, store, null, onChanged);
+                    EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, onChanged);
                 }
             });
             empty.addView(cta, new LinearLayout.LayoutParams(
@@ -197,13 +198,14 @@ public class EnquiryViews {
             body.addView(empty);
         } else {
             for (Enquiry e : shown) {
-                body.addView(buildEnquiryCard(act, store, e, onChanged), UiKit.fullWidthLp(act, 12));
+                body.addView(buildEnquiryCard(act, store, catalog, e, onChanged), UiKit.fullWidthLp(act, 12));
             }
         }
         return body;
     }
 
     public static LinearLayout buildEnquiryCard(final Activity act, final EnquiryStore store,
+                                                final CatalogStore catalog,
                                                 final Enquiry e, final Runnable onChanged) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
         String dk = EnquiryStore.dueKind(e);
@@ -340,7 +342,7 @@ public class EnquiryViews {
         acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                EnquiryDialogs.showEnquiryDialog(act, store, e, onChanged);
+                EnquiryDialogs.showEnquiryDialog(act, store, catalog, e, onChanged);
             }
         }), actMargin(act));
 

@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
 
     private UserDb db;
     private EnquiryStore store;
+    private CatalogStore catalog;
 
     private FrameLayout rootFrame;
     private FrameLayout contentLayer;
@@ -49,6 +50,8 @@ public class MainActivity extends Activity {
     private int activeTab = TAB_HOME;
     private String enqFilter = "All";
     private String enqSort = "next_asc";
+    private String custFilter = "All";
+    private String vehFilter = "All";
     private boolean onProfileScreen = false;
     private ScrollView activeTabScroll;
 
@@ -67,12 +70,15 @@ public class MainActivity extends Activity {
         try {
             db = new UserDb(this);
             store = new EnquiryStore(db);
+            catalog = new CatalogStore(db);
             ThemeEngine.applySystemBars(this);
 
             if (savedInstanceState != null) {
                 activeTab = savedInstanceState.getInt("activeTab", TAB_HOME);
                 enqFilter = savedInstanceState.getString("enqFilter", "All");
                 enqSort = savedInstanceState.getString("enqSort", "next_asc");
+                custFilter = savedInstanceState.getString("custFilter", "All");
+                vehFilter = savedInstanceState.getString("vehFilter", "All");
             }
 
             rootFrame = new FrameLayout(this);
@@ -116,6 +122,8 @@ public class MainActivity extends Activity {
         outState.putInt("activeTab", activeTab);
         outState.putString("enqFilter", enqFilter);
         outState.putString("enqSort", enqSort);
+        outState.putString("custFilter", custFilter);
+        outState.putString("vehFilter", vehFilter);
     }
 
     private void buildMainShell() {
@@ -255,7 +263,7 @@ public class MainActivity extends Activity {
         };
 
         if (tab == TAB_HOME) {
-            View v = new DashboardView().build(this, db, store, showWelcome, new DashboardView.Listener() {
+            View v = new DashboardView().build(this, db, store, catalog, showWelcome, new DashboardView.Listener() {
                 @Override
                 public void onOpenProfile() {
                     showProfile();
@@ -297,7 +305,7 @@ public class MainActivity extends Activity {
 
             View inner;
             if (tab == TAB_ENQUIRIES) {
-                inner = EnquiryViews.buildEnquiriesTab(this, store, enqFilter, enqSort,
+                inner = EnquiryViews.buildEnquiriesTab(this, store, catalog, enqFilter, enqSort,
                         new EnquiryViews.FilterListener() {
                             @Override
                             public void onFilterChanged(String newFilter) {
@@ -313,21 +321,25 @@ public class MainActivity extends Activity {
                         },
                         refreshSameTab);
             } else if (tab == TAB_CUSTOMERS) {
-                inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 2", "Customers",
-                        "App-only customer directory coming next — no phone contacts clutter.",
-                        new String[]{
-                                "Add & manage showroom customers inside Doney's Flow",
-                                "Direct Call & SMS without saving to phone contacts",
-                                "Auto-link with enquiries & follow-up history"
-                        });
+                inner = CatalogViews.buildCustomersTab(this, store, catalog, custFilter,
+                        new CatalogViews.FilterCb() {
+                            @Override
+                            public void onFilter(String f) {
+                                custFilter = f;
+                                showMainTab(TAB_CUSTOMERS, false, 0);
+                            }
+                        },
+                        refreshSameTab);
             } else if (tab == TAB_VEHICLES) {
-                inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 2", "Vehicles",
-                        "Showroom vehicle catalog coming next.",
-                        new String[]{
-                                "Save models, variants, fuel types & on-road prices",
-                                "Pick vehicle models quickly inside + Enquiry",
-                                "Track stock & test-drive availability"
-                        });
+                inner = CatalogViews.buildVehiclesTab(this, catalog, vehFilter,
+                        new CatalogViews.FilterCb() {
+                            @Override
+                            public void onFilter(String f) {
+                                vehFilter = f;
+                                showMainTab(TAB_VEHICLES, false, 0);
+                            }
+                        },
+                        refreshSameTab);
             } else {
                 inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 3", "Records & Backup",
                         "Full reports, tools & backups coming in Phase 3.",
@@ -361,7 +373,7 @@ public class MainActivity extends Activity {
         rootFrame.setBackgroundColor(ThemeEngine.current(this).bg);
         setChromeVisible(false);
         screenSlot.removeAllViews();
-        View v = new ProfileView().build(this, db, new ProfileView.Listener() {
+        View v = new ProfileView().build(this, db, catalog, new ProfileView.Listener() {
             @Override
             public void onBack() {
                 showMainTab(activeTab, false, 0);

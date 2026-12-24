@@ -14,6 +14,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.DatePicker;
 import android.widget.EditText;
@@ -23,14 +24,15 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 
 public class EnquiryDialogs {
     public static final String[] STATUS_LIST = {"Hot", "Warm", "Cold", "Booked", "Delivered", "Lost"};
-    public static final String[] SOURCE_LIST = {"Walk-in", "Phone Call", "Referral", "Showroom Event", "Website", "Existing Customer"};
-    public static final String[] FINANCE_LIST = {"Finance", "Cash", "Exchange + Finance", "Undecided"};
+    private static final String CUSTOM_VEHICLE_OPT = "Custom / Type manually...";
 
     public interface BoolCallback {
         void onChanged(boolean value);
@@ -96,7 +98,15 @@ public class EnquiryDialogs {
     }
 
     public static void showEnquiryDialog(final Activity act, final EnquiryStore store,
-                                         final Enquiry existing, final Runnable onSaved) {
+                                         final CatalogStore catalog, final Enquiry existing,
+                                         final Runnable onSaved) {
+        showEnquiryDialog(act, store, catalog, existing, "", "", "", onSaved);
+    }
+
+    public static void showEnquiryDialog(final Activity act, final EnquiryStore store,
+                                         final CatalogStore catalog, final Enquiry existing,
+                                         String preName, String prePhone, String preCity,
+                                         final Runnable onSaved) {
         final boolean isEdit = existing != null;
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
@@ -109,27 +119,132 @@ public class EnquiryDialogs {
         final EditText etName = UiKit.input(act, "Customer full name",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         final EditText etPhone = UiKit.input(act, "Mobile number", InputType.TYPE_CLASS_PHONE);
-        final EditText etModel = UiKit.input(act, "Car model / variant",
+
+        // Car Model / Variant dropdown (synced with Vehicles tab) + manual fallback
+        final Spinner spVehicle = new Spinner(act);
+        spVehicle.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        final EditText etModelCustom = UiKit.input(act, "Type car model / variant",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        final Spinner spStatus = styledSpinner(act, p, STATUS_LIST, isEdit ? existing.status : "Warm");
+
+        final Spinner spStatus = styledSpinner(act, p, Arrays.asList(STATUS_LIST), isEdit ? existing.status : "Warm");
         final EditText etRemark = UiKit.input(act, "Current status / remark (Malayalam supported)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etRemark.setSingleLine(false);
         etRemark.setMinLines(2);
         etRemark.setGravity(Gravity.TOP | Gravity.START);
         final EditText etCity = UiKit.input(act, "City (optional)", InputType.TYPE_CLASS_TEXT);
-        final Spinner spSource = styledSpinner(act, p, SOURCE_LIST, isEdit ? existing.source : "Walk-in");
-        final Spinner spFinance = styledSpinner(act, p, FINANCE_LIST, isEdit ? existing.finance : "Finance");
+
+        final Spinner spSource = new Spinner(act);
+        spSource.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        final Spinner spFinance = new Spinner(act);
+        spFinance.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+
         final EditText etBudget = UiKit.input(act, "Budget (optional)", InputType.TYPE_CLASS_TEXT);
 
         if (isEdit) {
             etName.setText(existing.name);
             etPhone.setText(existing.phone);
-            etModel.setText(existing.model);
             etRemark.setText(existing.remark);
             etCity.setText(existing.city);
             etBudget.setText(existing.budget);
+        } else {
+            if (preName != null && !preName.isEmpty()) etName.setText(preName);
+            if (prePhone != null && !prePhone.isEmpty()) etPhone.setText(prePhone);
+            if (preCity != null && !preCity.isEmpty()) etCity.setText(preCity);
         }
+
+        final List<String> vehOptions = new ArrayList<>();
+        final Runnable bindVehicles = new Runnable() {
+            @Override
+            public void run() {
+                String keepSel = spVehicle.getSelectedItem() != null ? spVehicle.getSelectedItem().toString() : "";
+                if (keepSel.isEmpty() && isEdit) keepSel = existing.model;
+
+                vehOptions.clear();
+                vehOptions.addAll(catalog.getVehicleDropdownLabels());
+                vehOptions.add(CUSTOM_VEHICLE_OPT);
+
+                bindSpinnerAdapter(act, p, spVehicle, vehOptions);
+
+                if (vehOptions.size() == 1) {
+                    spVehicle.setVisibility(View.GONE);
+                    etModelCustom.setVisibility(View.VISIBLE);
+                    if (isEdit && etModelCustom.getText().toString().trim().isEmpty()) {
+                        etModelCustom.setText(existing.model);
+                    }
+                } else {
+                    spVehicle.setVisibility(View.VISIBLE);
+                    int matchIdx = indexOfIgnoreCase(vehOptions, keepSel);
+                    if (matchIdx >= 0 && !CUSTOM_VEHICLE_OPT.equals(vehOptions.get(matchIdx))) {
+                        spVehicle.setSelection(matchIdx);
+                        etModelCustom.setVisibility(View.GONE);
+                    } else if (isEdit && !existing.model.isEmpty()) {
+                        spVehicle.setSelection(vehOptions.size() - 1);
+                        etModelCustom.setVisibility(View.VISIBLE);
+                        if (etModelCustom.getText().toString().trim().isEmpty()) {
+                            etModelCustom.setText(existing.model);
+                        }
+                    } else {
+                        spVehicle.setSelection(0);
+                        etModelCustom.setVisibility(View.GONE);
+                    }
+                }
+            }
+        };
+        bindVehicles.run();
+
+        spVehicle.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (pos >= 0 && pos < vehOptions.size() && CUSTOM_VEHICLE_OPT.equals(vehOptions.get(pos))) {
+                    etModelCustom.setVisibility(View.VISIBLE);
+                } else {
+                    etModelCustom.setVisibility(View.GONE);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+
+        final List<String> sourceOptions = new ArrayList<>();
+        final Runnable bindSources = new Runnable() {
+            @Override
+            public void run() {
+                String current = spSource.getSelectedItem() != null
+                        ? spSource.getSelectedItem().toString()
+                        : (isEdit ? existing.source : "");
+                sourceOptions.clear();
+                sourceOptions.addAll(catalog.getOptionLabels(CatalogStore.KIND_SOURCE));
+                if (!current.isEmpty() && indexOfIgnoreCase(sourceOptions, current) < 0) {
+                    sourceOptions.add(current);
+                }
+                bindSpinnerAdapter(act, p, spSource, sourceOptions);
+                int idx = indexOfIgnoreCase(sourceOptions, current);
+                if (idx >= 0) spSource.setSelection(idx);
+            }
+        };
+        bindSources.run();
+
+        final List<String> financeOptions = new ArrayList<>();
+        final Runnable bindFinance = new Runnable() {
+            @Override
+            public void run() {
+                String current = spFinance.getSelectedItem() != null
+                        ? spFinance.getSelectedItem().toString()
+                        : (isEdit ? existing.finance : "");
+                financeOptions.clear();
+                financeOptions.addAll(catalog.getOptionLabels(CatalogStore.KIND_FINANCE));
+                if (!current.isEmpty() && indexOfIgnoreCase(financeOptions, current) < 0) {
+                    financeOptions.add(current);
+                }
+                bindSpinnerAdapter(act, p, spFinance, financeOptions);
+                int idx = indexOfIgnoreCase(financeOptions, current);
+                if (idx >= 0) spFinance.setSelection(idx);
+            }
+        };
+        bindFinance.run();
 
         final String[] fuRef = {isEdit && !existing.followUpDate.isEmpty()
                 ? existing.followUpDate : EnquiryStore.todayIso()};
@@ -158,7 +273,29 @@ public class EnquiryDialogs {
 
         addField(act, form, "Customer Name *", etName);
         addField(act, form, "Phone Number *", etPhone);
-        addField(act, form, "Car Model / Variant *", etModel);
+
+        // Car Model / Variant label + quick "+ Add Vehicle" action
+        addFieldHeaderWithAction(act, p, form, "Car Model / Variant *", "+ Add Vehicle", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                CatalogViews.showVehicleDialog(act, catalog, null, new CatalogViews.VehicleSavedCb() {
+                    @Override
+                    public void onSaved(String displayLabel) {
+                        bindVehicles.run();
+                        int idx = indexOfIgnoreCase(vehOptions, displayLabel);
+                        if (idx >= 0) {
+                            spVehicle.setVisibility(View.VISIBLE);
+                            spVehicle.setSelection(idx);
+                            etModelCustom.setVisibility(View.GONE);
+                        }
+                    }
+                });
+            }
+        });
+        form.addView(spVehicle, UiKit.fullWidthLp(act, 6));
+        form.addView(etModelCustom, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         addField(act, form, "Follow-up Date", fuBtn);
         addField(act, form, "Current Status", spStatus);
         addField(act, form, "Current Status / Remark", etRemark);
@@ -173,8 +310,27 @@ public class EnquiryDialogs {
         bindYnRows(act, p, ynContainer, tdRef, f2fRef);
 
         addField(act, form, "City", etCity);
-        addField(act, form, "Source", spSource);
-        addField(act, form, "Purchase Type", spFinance);
+
+        addFieldHeaderWithAction(act, p, form, "Source", "Add / Edit", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                CatalogViews.showManageOptionsDialog(act, catalog, CatalogStore.KIND_SOURCE,
+                        "Manage Sources", bindSources);
+            }
+        });
+        form.addView(spSource, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addFieldHeaderWithAction(act, p, form, "Purchase Type", "Add / Edit", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                CatalogViews.showManageOptionsDialog(act, catalog, CatalogStore.KIND_FINANCE,
+                        "Manage Purchase Types", bindFinance);
+            }
+        });
+        form.addView(spFinance, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         addField(act, form, "Budget", etBudget);
 
         final AlertDialog dlg = new AlertDialog.Builder(act, dialogTheme(p))
@@ -193,7 +349,14 @@ public class EnquiryDialogs {
                     public void onClick(View v) {
                         String nm = etName.getText().toString().trim();
                         String ph = etPhone.getText().toString().trim();
-                        String md = etModel.getText().toString().trim();
+                        String md;
+                        if (spVehicle.getVisibility() == View.VISIBLE
+                                && spVehicle.getSelectedItem() != null
+                                && !CUSTOM_VEHICLE_OPT.equals(spVehicle.getSelectedItem().toString())) {
+                            md = spVehicle.getSelectedItem().toString().trim();
+                        } else {
+                            md = etModelCustom.getText().toString().trim();
+                        }
                         if (nm.isEmpty() || ph.isEmpty() || md.isEmpty()) {
                             toast(act, "Enter Name, Phone & Car Model");
                             return;
@@ -207,8 +370,8 @@ public class EnquiryDialogs {
                         e.nextFollowUpDate = nextRef[0];
                         e.remark = etRemark.getText().toString().trim();
                         e.city = etCity.getText().toString().trim();
-                        e.source = SOURCE_LIST[spSource.getSelectedItemPosition()];
-                        e.finance = FINANCE_LIST[spFinance.getSelectedItemPosition()];
+                        e.source = spSource.getSelectedItem() != null ? spSource.getSelectedItem().toString() : "";
+                        e.finance = spFinance.getSelectedItem() != null ? spFinance.getSelectedItem().toString() : "";
                         e.budget = etBudget.getText().toString().trim();
                         e.testDrive = tdRef[0];
                         e.homeMeet = f2fRef[0];
@@ -218,6 +381,7 @@ public class EnquiryDialogs {
                             toast(act, "Enquiry updated");
                         } else {
                             store.insert(e);
+                            catalog.syncCustomerFromEnquiry(e.name, e.phone, e.city);
                             toast(act, "Enquiry saved (" + e.code + ")");
                         }
                         dlg.dismiss();
@@ -259,7 +423,7 @@ public class EnquiryDialogs {
             }
         });
 
-        final Spinner spStatus = styledSpinner(act, p, STATUS_LIST, e.status);
+        final Spinner spStatus = styledSpinner(act, p, Arrays.asList(STATUS_LIST), e.status);
         final EditText etRemark = UiKit.input(act, "Updated follow-up remark *",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etRemark.setSingleLine(false);
@@ -507,9 +671,18 @@ public class EnquiryDialogs {
         }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
     }
 
-    private static Spinner styledSpinner(Activity act, final ThemeEngine.Palette p, String[] items, String sel) {
+    private static Spinner styledSpinner(Activity act, final ThemeEngine.Palette p, List<String> items, String sel) {
         Spinner sp = new Spinner(act);
-        ArrayAdapter<String> ad = new ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, items) {
+        sp.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        bindSpinnerAdapter(act, p, sp, items);
+        int idx = indexOfIgnoreCase(items, sel);
+        if (idx >= 0) sp.setSelection(idx);
+        return sp;
+    }
+
+    private static void bindSpinnerAdapter(Activity act, final ThemeEngine.Palette p, Spinner sp, List<String> items) {
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(act, android.R.layout.simple_spinner_item,
+                new ArrayList<String>(items)) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 TextView tv = (TextView) super.getView(position, convertView, parent);
@@ -532,14 +705,43 @@ public class EnquiryDialogs {
             }
         };
         sp.setAdapter(ad);
-        sp.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
-        for (int i = 0; i < items.length; i++) {
-            if (items[i].equalsIgnoreCase(sel)) {
-                sp.setSelection(i);
-                break;
-            }
+    }
+
+    private static int indexOfIgnoreCase(List<String> list, String target) {
+        if (target == null || target.trim().isEmpty()) return -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).equalsIgnoreCase(target.trim())) return i;
         }
-        return sp;
+        return -1;
+    }
+
+    private static void addFieldHeaderWithAction(Activity act, ThemeEngine.Palette p, LinearLayout parent,
+                                                 String label, String actionLabel, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = UiKit.dp(act, 10);
+        rLp.bottomMargin = UiKit.dp(act, 4);
+
+        TextView lbl = new TextView(act);
+        lbl.setText(label);
+        lbl.setTextColor(p.subtext);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView btn = new TextView(act);
+        btn.setText(actionLabel);
+        btn.setTextColor(p.accent);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 3), UiKit.dp(act, 9), UiKit.dp(act, 3));
+        btn.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 999)));
+        btn.setOnClickListener(click);
+        row.addView(btn);
+
+        parent.addView(row, rLp);
     }
 
     private static void addField(Activity act, LinearLayout parent, String label, View field) {

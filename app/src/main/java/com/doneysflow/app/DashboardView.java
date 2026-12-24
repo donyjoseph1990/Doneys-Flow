@@ -32,7 +32,7 @@ public class DashboardView {
     }
 
     public View build(final Activity act, final UserDb db, final EnquiryStore store,
-                      boolean showWelcomeAnim, final Listener listener) {
+                      final CatalogStore catalog, boolean showWelcomeAnim, final Listener listener) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
         final String userName = db.getSessionName();
         final String greetText = "Welcome, " + userName;
@@ -137,7 +137,7 @@ public class DashboardView {
         pills.addView(EnquiryViews.filledChip(act, p, "+ Enquiry", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                EnquiryDialogs.showEnquiryDialog(act, store, null, new Runnable() {
+                EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, new Runnable() {
                     @Override
                     public void run() {
                         listener.onDataChanged();
@@ -227,7 +227,7 @@ public class DashboardView {
                 }
             };
             for (int i = 0; i < cap; i++) {
-                body.addView(EnquiryViews.buildEnquiryCard(act, store, priority.get(i), refreshCb),
+                body.addView(EnquiryViews.buildEnquiryCard(act, store, catalog, priority.get(i), refreshCb),
                         UiKit.fullWidthLp(act, 12));
             }
         }

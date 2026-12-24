@@ -26,7 +26,7 @@ public class ProfileView {
 
     private UpdateManager.UpdateInfo pendingUpdate;
 
-    public View build(final Activity act, final UserDb db, final Listener listener) {
+    public View build(final Activity act, final UserDb db, final CatalogStore catalog, final Listener listener) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
         ScrollView scroll = new ScrollView(act);
@@ -125,6 +125,43 @@ public class ProfileView {
                 }
             }
         });
+
+        // Custom Dropdown Lists Card (Sources & Purchase Types)
+        LinearLayout optCard = sectionCard(act, p, "Dropdown Lists (Sources & Purchase Types)");
+        body.addView(optCard, UiKit.fullWidthLp(act, 16));
+
+        TextView tvOptDesc = new TextView(act);
+        tvOptDesc.setText("Add, edit or remove Source and Purchase Type options used in New Enquiry.");
+        tvOptDesc.setTextColor(p.subtext);
+        tvOptDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        optCard.addView(tvOptDesc, UiKit.fullWidthLp(act, 12));
+
+        LinearLayout optRow = new LinearLayout(act);
+        optRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView btnSrc = EnquiryViews.outlinedChip(act, p, "Manage Sources", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                CatalogViews.showManageOptionsDialog(act, catalog, CatalogStore.KIND_SOURCE,
+                        "Manage Sources", null);
+            }
+        });
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sLp.rightMargin = UiKit.dp(act, 6);
+        btnSrc.setGravity(Gravity.CENTER);
+        optRow.addView(btnSrc, sLp);
+
+        TextView btnFin = EnquiryViews.outlinedChip(act, p, "Purchase Types", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                CatalogViews.showManageOptionsDialog(act, catalog, CatalogStore.KIND_FINANCE,
+                        "Manage Purchase Types", null);
+            }
+        });
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        fLp.leftMargin = UiKit.dp(act, 6);
+        btnFin.setGravity(Gravity.CENTER);
+        optRow.addView(btnFin, fLp);
+        optCard.addView(optRow);
 
         LinearLayout themeCard = sectionCard(act, p, "Themes (5 Styles)");
         body.addView(themeCard, UiKit.fullWidthLp(act, 16));
