@@ -333,8 +333,23 @@ public class TeamAdminSync {
                         for (int i = 0; i < admins.size(); i++) {
                             AdminEntry a = admins.get(i);
                             String ae = normEmail(a.email);
-                            if ((!ae.isEmpty() && ae.equals(normEmail(u.email)))
-                                    || (!normDigits(a.phone).isEmpty() && phoneMatches(u.phone, a.phone))) {
+                            String ap = normDigits(a.phone);
+                            boolean em = !ae.isEmpty() && ae.equals(normEmail(u.email));
+                            boolean pm = !ap.isEmpty() && phoneMatches(u.phone, a.phone);
+                            if (!em && !pm) continue;
+                            boolean keepEm = !ae.isEmpty() && !em;
+                            boolean keepPh = !ap.isEmpty() && !pm;
+                            if (keepEm || keepPh) {
+                                JSONObject po = new JSONObject();
+                                po.put("id", a.id);
+                                po.put("email", keepEm ? a.email : "");
+                                po.put("phone", keepPh ? a.phone : "");
+                                po.put("note", a.note);
+                                po.put("created_at", a.createdAt);
+                                JSONArray pa = new JSONArray();
+                                pa.put(po);
+                                httpUpsert("df_admins", "id", pa);
+                            } else {
                                 httpDelete(base() + "/rest/v1/df_admins?id=eq." + a.id);
                             }
                         }

@@ -127,46 +127,74 @@ public class TeamAdminDialog {
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(p.bg);
 
         LinearLayout header = new LinearLayout(act);
-        header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 14), UiKit.dp(act, 14), UiKit.dp(act, 10));
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 14),
+                UiKit.dp(act, 16), UiKit.dp(act, 12));
         TextView btnBack = outlinedBtn(act, p, "\u2190");
-        btnBack.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { dlg.dismiss(); } });
+        btnBack.setGravity(Gravity.CENTER);
+        btnBack.setMinWidth(UiKit.dp(act, 40));
+        btnBack.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dlg.dismiss(); }
+        });
         header.addView(btnBack);
 
-        LinearLayout titleCol = new LinearLayout(act); titleCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tcLp.leftMargin = UiKit.dp(act, 10);
+        LinearLayout titleCol = new LinearLayout(act);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tcLp.leftMargin = UiKit.dp(act, 12);
+        tcLp.rightMargin = UiKit.dp(act, 8);
         TextView tvHead = new TextView(act);
-        tvHead.setText("Team Admin"); tvHead.setTextColor(p.text);
-        tvHead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
+        tvHead.setText("Team Admin");
+        tvHead.setTextColor(p.text);
+        tvHead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
         tvHead.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         titleCol.addView(tvHead);
 
         final TextView tvMeta = new TextView(act);
-        tvMeta.setText("Loading team data..."); tvMeta.setTextColor(p.subtext);
-        tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvMeta.setText("Loading team data...");
+        tvMeta.setTextColor(p.subtext);
+        tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvMeta.setSingleLine(true);
+        tvMeta.setEllipsize(TextUtils.TruncateAt.END);
         titleCol.addView(tvMeta);
         header.addView(titleCol, tcLp);
 
         final TextView btnRefresh = outlinedBtn(act, p, "Refresh");
+        btnRefresh.setGravity(Gravity.CENTER);
         header.addView(btnRefresh);
         root.addView(header);
 
+        View hDiv = new View(act);
+        hDiv.setBackgroundColor(p.border);
+        root.addView(hDiv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 1)));
+
+        LinearLayout tabWrap = new LinearLayout(act);
+        tabWrap.setOrientation(LinearLayout.VERTICAL);
+        tabWrap.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 12),
+                UiKit.dp(act, 16), UiKit.dp(act, 10));
         final LinearLayout tabBar = new LinearLayout(act);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 2), UiKit.dp(act, 14), UiKit.dp(act, 10));
-        root.addView(tabBar);
+        int p4 = UiKit.dp(act, 4);
+        tabBar.setPadding(p4, p4, p4, p4);
+        tabBar.setBackground(UiKit.roundedRect(p.card, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 14)));
+        tabWrap.addView(tabBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(tabWrap);
 
         ScrollView scroll = new ScrollView(act); scroll.setFillViewport(true);
         final LinearLayout content = new LinearLayout(act);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 4), UiKit.dp(act, 14), UiKit.dp(act, 28));
+        content.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 6), UiKit.dp(act, 16), UiKit.dp(act, 28));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         dlg.setContentView(root);
-        Window w = dlg.getWindow();
-        if (w != null) w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+        applyDialogSystemBars(dlg, root, p);
 
         final Runnable[] renderRef = new Runnable[1];
         final Runnable[] reloadRef = new Runnable[1];
@@ -194,12 +222,30 @@ public class TeamAdminDialog {
                 String[] keys = {"members", "enquiries", "customers"}, labels = {"Members", "Enquiries", "Customers"};
                 for (int i = 0; i < 3; i++) {
                     final String k = keys[i];
-                    View.OnClickListener click = new View.OnClickListener() { @Override public void onClick(View v) { st.tab = k; renderRef[0].run(); } };
-                    TextView tv = k.equals(st.tab) ? EnquiryViews.filledChip(act, p, labels[i], click) : EnquiryViews.outlinedChip(act, p, labels[i], click);
+                    final boolean sel = k.equals(st.tab);
+                    TextView tv = new TextView(act);
+                    tv.setText(labels[i]);
                     tv.setGravity(Gravity.CENTER);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    if (i < 2) lp.rightMargin = UiKit.dp(act, 6);
-                    tabBar.addView(tv, lp);
+                    tv.setSingleLine(true);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+                    tv.setTypeface(Typeface.create(
+                            "sans-serif-medium", Typeface.BOLD));
+                    tv.setPadding(UiKit.dp(act, 6), UiKit.dp(act, 9),
+                            UiKit.dp(act, 6), UiKit.dp(act, 9));
+                    if (sel) {
+                        tv.setTextColor(EnquiryViews.onAccentColor(p.accent));
+                        tv.setBackground(UiKit.roundedRect(p.accent, 0, 0,
+                                UiKit.dp(act, 10)));
+                    } else {
+                        tv.setTextColor(p.subtext);
+                    }
+                    tv.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            st.tab = k; renderRef[0].run();
+                        }
+                    });
+                    tabBar.addView(tv, new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 }
                 content.removeAllViews();
                 if (st.loading && st.snap.users.isEmpty()) { content.addView(infoCard(act, p, "Loading...", "Fetching team records.")); return; }
@@ -211,13 +257,14 @@ public class TeamAdminDialog {
         };
         btnRefresh.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { reloadRef[0].run(); } });
         dlg.show();
+        root.requestApplyInsets();
         reloadRef[0].run();
     }
 
     private static void renderMembers(final Activity act, final UserDb db, final ThemeEngine.Palette p,
                                       final State st, final String myKey, final String myName,
                                       LinearLayout content, final Runnable render, final Runnable reload) {
-        TextView btnAddAdmin = EnquiryViews.filledChip(act, p, "+ Add Admin Email / Phone",
+        TextView btnAddAdmin = EnquiryViews.filledChip(act, p, "+ Add Admin",
                 new View.OnClickListener() { @Override public void onClick(View v) { showAddAdminDialog(act, p, myName, reload); } });
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         addLp.bottomMargin = UiKit.dp(act, 12);
@@ -298,46 +345,6 @@ public class TeamAdminDialog {
             }
         }
 
-        LinearLayout.LayoutParams laLp = UiKit.fullWidthLp(act, 6); laLp.topMargin = UiKit.dp(act, 10);
-        content.addView(UiKit.label(act, "PRE-APPROVED ADMIN LIST (" + st.snap.admins.size() + ")"), laLp);
-        for (int i = 0; i < st.snap.admins.size(); i++) {
-            final TeamAdminSync.AdminEntry a = st.snap.admins.get(i);
-            final boolean isMyEntry = (!TeamAdminSync.normEmail(a.email).isEmpty() && TeamAdminSync.normEmail(a.email).equals(TeamAdminSync.normEmail(db.getSessionEmail())))
-                    || (!TeamAdminSync.normDigits(a.phone).isEmpty() && TeamAdminSync.phoneMatches(a.phone, db.getSessionPhone()));
-            LinearLayout row = new LinearLayout(act);
-            row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10), UiKit.dp(act, 12), UiKit.dp(act, 10));
-            row.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 12)));
-
-            LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
-            String label = (!a.email.isEmpty() ? a.email : "") + (!a.email.isEmpty() && !a.phone.isEmpty() ? " \u2022 " : "") + (!a.phone.isEmpty() ? a.phone : "");
-            TextView tvMain = new TextView(act);
-            tvMain.setText(label.isEmpty() ? "(Empty)" : label); tvMain.setTextColor(p.text); tvMain.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            info.addView(tvMain);
-            if (!a.note.isEmpty() || isMyEntry) {
-                TextView tvNote = new TextView(act);
-                tvNote.setText((a.note.isEmpty() ? "" : a.note) + (isMyEntry ? " (You)" : ""));
-                tvNote.setTextColor(p.muted); tvNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                info.addView(tvNote);
-            }
-            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
-            row.addView(actionBtn(act, "Remove", errBg, p.err, 0, new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p)).setTitle("Remove Admin Entry?")
-                            .setMessage(isMyEntry ? "Warning: this matches your own Admin account. Remove anyway?" : "Remove from Admin allowlist?")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
-                                @Override public void onClick(DialogInterface d, int w) {
-                                    TeamAdminSync.removeAdminEntryAsync(a.id, new TeamAdminSync.OpCallback() {
-                                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Removed" : "Failed: " + err); if (ok) reload.run(); }
-                                    });
-                                }
-                            }).show();
-                }
-            }));
-            content.addView(row, UiKit.fullWidthLp(act, 6));
-        }
     }
 
     private static void renderEnquiries(final Activity act, final ThemeEngine.Palette p, final State st,
@@ -353,17 +360,40 @@ public class TeamAdminDialog {
         }));
         content.addView(sortRow, UiKit.fullWidthLp(act, 8));
 
-        HorizontalScrollView fScroll = new HorizontalScrollView(act); fScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout fRow = new LinearLayout(act); fRow.setOrientation(LinearLayout.HORIZONTAL);
+        final HorizontalScrollView fScroll = new HorizontalScrollView(act);
+        fScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout fRow = new LinearLayout(act);
+        fRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView selF = null;
         for (int i = 0; i < ENQ_FILTERS.length; i++) {
             final String f = ENQ_FILTERS[i];
-            View.OnClickListener click = new View.OnClickListener() { @Override public void onClick(View v) { st.enqFilter = f; render.run(); } };
-            TextView chip = f.equals(st.enqFilter) ? EnquiryViews.filledChip(act, p, f, click) : EnquiryViews.outlinedChip(act, p, f, click);
-            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            boolean sel = f.equals(st.enqFilter);
+            View.OnClickListener click = new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    st.enqFilter = f; render.run();
+                }
+            };
+            TextView chip = sel ? EnquiryViews.filledChip(act, p, f, click)
+                    : EnquiryViews.outlinedChip(act, p, f, click);
+            if (sel) selF = chip;
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
             cLp.rightMargin = UiKit.dp(act, 6);
             fRow.addView(chip, cLp);
         }
-        fScroll.addView(fRow); content.addView(fScroll, UiKit.fullWidthLp(act, 10));
+        fScroll.addView(fRow);
+        content.addView(fScroll, UiKit.fullWidthLp(act, 10));
+        if (selF != null) {
+            final TextView targetF = selF;
+            fScroll.post(new Runnable() {
+                @Override public void run() {
+                    int x = targetF.getLeft()
+                            - (fScroll.getWidth() - targetF.getWidth()) / 2;
+                    fScroll.scrollTo(Math.max(0, x), 0);
+                }
+            });
+        }
 
         List<TeamAdminSync.TeamEnquiry> shown = new ArrayList<TeamAdminSync.TeamEnquiry>();
         for (int i = 0; i < st.snap.enquiries.size(); i++) {
@@ -383,9 +413,32 @@ public class TeamAdminDialog {
             }
         });
         TextView tvCnt = new TextView(act);
-        tvCnt.setText("Showing " + shown.size() + " enquiries"); tvCnt.setTextColor(p.muted); tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        String cTxt = "Showing " + shown.size() + " enquiries"
+                + ("All".equals(st.enqFilter) ? "" : " \u2022 " + st.enqFilter);
+        tvCnt.setText(cTxt); tvCnt.setTextColor(p.muted);
+        tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
         content.addView(tvCnt, UiKit.fullWidthLp(act, 8));
-        if (shown.isEmpty()) { content.addView(infoCard(act, p, "No matching enquiries", "Change member or status filter.")); return; }
+        if (shown.isEmpty()) {
+            String et = "All".equals(st.enqFilter) ? "No matching enquiries"
+                    : "No matches for \"" + st.enqFilter + "\"";
+            LinearLayout ec = infoCard(act, p, et,
+                    "Tap All or change member filter to view more.");
+            if (!"All".equals(st.enqFilter)) {
+                TextView sa = EnquiryViews.filledChip(act, p, "Show All",
+                        new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        st.enqFilter = "All"; render.run();
+                    }
+                });
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                sLp.topMargin = UiKit.dp(act, 10);
+                ec.addView(sa, sLp);
+            }
+            content.addView(ec);
+            return;
+        }
         for (int i = 0; i < shown.size(); i++) content.addView(buildEnquiryCard(act, p, st, shown.get(i), reload, onChanged), UiKit.fullWidthLp(act, 10));
     }
 
@@ -1066,10 +1119,11 @@ public class TeamAdminDialog {
             final Activity act, final ThemeEngine.Palette p,
             final State st, boolean forEnq,
             LinearLayout content, final Runnable render) {
-        HorizontalScrollView hsv = new HorizontalScrollView(act);
+        final HorizontalScrollView hsv = new HorizontalScrollView(act);
         hsv.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView selO = null;
         int allCnt = forEnq ? st.snap.enquiries.size()
                 : st.snap.customers.size();
         View.OnClickListener ac = new View.OnClickListener() {
@@ -1077,10 +1131,11 @@ public class TeamAdminDialog {
                 st.ownerFilter = "ALL"; render.run();
             }
         };
-        TextView c0 = "ALL".equals(st.ownerFilter)
+        boolean allSel = "ALL".equals(st.ownerFilter);
+        TextView c0 = allSel
                 ? EnquiryViews.filledChip(act, p, "All Team (" + allCnt + ")", ac)
-                : EnquiryViews.outlinedChip(act, p,
-                        "All Team (" + allCnt + ")", ac);
+                : EnquiryViews.outlinedChip(act, p, "All Team (" + allCnt + ")", ac);
+        if (allSel) selO = c0;
         LinearLayout.LayoutParams lp0 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1105,10 +1160,11 @@ public class TeamAdminDialog {
             };
             String sn = u.name.contains(" ")
                     ? u.name.substring(0, u.name.indexOf(' ')) : u.name;
-            String lbl = sn + " (" + cnt + ")";
-            TextView ch = u.ownerKey.equals(st.ownerFilter)
-                    ? EnquiryViews.filledChip(act, p, lbl, clk)
-                    : EnquiryViews.outlinedChip(act, p, lbl, clk);
+            boolean sel = u.ownerKey.equals(st.ownerFilter);
+            TextView ch = sel
+                    ? EnquiryViews.filledChip(act, p, sn + " (" + cnt + ")", clk)
+                    : EnquiryViews.outlinedChip(act, p, sn + " (" + cnt + ")", clk);
+            if (sel) selO = ch;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1117,6 +1173,16 @@ public class TeamAdminDialog {
         }
         hsv.addView(row);
         content.addView(hsv, UiKit.fullWidthLp(act, 8));
+        if (selO != null) {
+            final TextView targetO = selO;
+            hsv.post(new Runnable() {
+                @Override public void run() {
+                    int x = targetO.getLeft()
+                            - (hsv.getWidth() - targetO.getWidth()) / 2;
+                    hsv.scrollTo(Math.max(0, x), 0);
+                }
+            });
+        }
     }
 
     private static String ownerName(
@@ -1441,5 +1507,78 @@ public class TeamAdminDialog {
 
     private static void toast(Activity act, String msg) {
         Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    private static void applyDialogSystemBars(
+            final Dialog dlg, final View root, final ThemeEngine.Palette p) {
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT);
+            w.addFlags(WindowManager.LayoutParams
+                    .FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            w.clearFlags(WindowManager.LayoutParams
+                    .FLAG_TRANSLUCENT_NAVIGATION);
+            w.setStatusBarColor(p.bg);
+            w.setNavigationBarColor(p.bg);
+            View decor = w.getDecorView();
+            if (decor != null) {
+                decor.setBackgroundColor(p.bg);
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.view.WindowInsetsController wc =
+                            decor.getWindowInsetsController();
+                    if (wc != null) {
+                        int mask = android.view.WindowInsetsController
+                                .APPEARANCE_LIGHT_STATUS_BARS
+                                | android.view.WindowInsetsController
+                                .APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        wc.setSystemBarsAppearance(p.isLight ? mask : 0, mask);
+                    }
+                } else {
+                    int flags = decor.getSystemUiVisibility();
+                    int lMask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    flags = p.isLight ? (flags | lMask) : (flags & ~lMask);
+                    decor.setSystemUiVisibility(flags);
+                }
+            }
+        }
+        root.setOnApplyWindowInsetsListener(
+                new View.OnApplyWindowInsetsListener() {
+            @Override
+            public android.view.WindowInsets onApplyWindowInsets(
+                    View v, android.view.WindowInsets insets) {
+                int l = 0, t = 0, r = 0, b = 0;
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets sys = insets.getInsets(
+                            android.view.WindowInsets.Type.systemBars()
+                            | android.view.WindowInsets.Type.displayCutout()
+                            | android.view.WindowInsets.Type.ime());
+                    l = sys.left; t = sys.top; r = sys.right; b = sys.bottom;
+                } else {
+                    l = insets.getSystemWindowInsetLeft();
+                    t = insets.getSystemWindowInsetTop();
+                    r = insets.getSystemWindowInsetRight();
+                    b = insets.getSystemWindowInsetBottom();
+                }
+                v.setPadding(l, t, r, b);
+                return insets;
+            }
+        });
+        root.post(new Runnable() {
+            @Override public void run() {
+                if (root.getPaddingTop() > 0) return;
+                int[] loc = new int[2];
+                root.getLocationOnScreen(loc);
+                if (loc[1] > 0) return;
+                int resId = root.getResources().getIdentifier(
+                        "status_bar_height", "dimen", "android");
+                int stH = resId > 0
+                        ? root.getResources().getDimensionPixelSize(resId)
+                        : UiKit.dp(root.getContext(), 28);
+                if (stH > 0) root.setPadding(0, stH, 0, 0);
+            }
+        });
     }
 }
