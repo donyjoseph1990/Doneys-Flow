@@ -1,0 +1,1428 @@
+package com.doneysflow.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.Dialog;
+import android.content.DialogInterface;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.ArrayAdapter;
+import android.widget.DatePicker;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+public class TeamAdminDialog {
+    private static final String[] ENQ_FILTERS = {
+            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Today", "Overdue",
+            "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost", "TD Yes", "F2F Yes"
+    };
+    private static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite"};
+
+    private static class State {
+        String tab = "members", ownerFilter = "ALL", enqFilter = "All", enqSort = "updated_desc", custFilter = "All", error = "";
+        TeamAdminSync.TeamSnapshot snap = new TeamAdminSync.TeamSnapshot();
+        boolean loading = false;
+    }
+
+    public static void attachDashboardBanner(final Activity act, final UserDb db,
+                                             final LinearLayout slot, final Runnable onTeamDataChanged) {
+        if (act == null || db == null || slot == null) return;
+        renderBanner(act, db, slot, TeamAdminSync.isAdmin(act, db), onTeamDataChanged);
+        TeamAdminSync.refreshRoleAsync(act, db, new TeamAdminSync.RoleCallback() {
+            @Override public void onResult(boolean isAdmin) {
+                if (!act.isFinishing() && !act.isDestroyed()) renderBanner(act, db, slot, isAdmin, onTeamDataChanged);
+            }
+        });
+    }
+
+    private static void renderBanner(final Activity act, final UserDb db, final LinearLayout slot,
+                                     boolean isAdmin, final Runnable onTeamDataChanged) {
+        slot.removeAllViews();
+        if (!isAdmin) { slot.setVisibility(View.GONE); return; }
+        slot.setVisibility(View.VISIBLE);
+        ThemeEngine.Palette p = ThemeEngine.current(act);
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
+        int bg = Color.argb(p.isLight ? 24 : 42, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent));
+        card.setBackground(UiKit.roundedRect(bg, p.accent, UiKit.dp(act, 1), UiKit.dp(act, 16)));
+
+        LinearLayout info = new LinearLayout(act);
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView tvTitle = new TextView(act);
+        tvTitle.setText("TEAM ADMIN"); tvTitle.setTextColor(p.accent);
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); tvTitle.setLetterSpacing(0.1f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        info.addView(tvTitle);
+
+        TextView tvSub = new TextView(act);
+        tvSub.setText("View, Edit & Delete team leads \u2022 Manage Admins");
+        tvSub.setTextColor(p.text); tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        info.addView(tvSub);
+        card.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView openBtn = new TextView(act);
+        openBtn.setText("Open"); openBtn.setTextColor(EnquiryViews.onAccentColor(p.accent));
+        openBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        openBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        openBtn.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 7), UiKit.dp(act, 14), UiKit.dp(act, 7));
+        openBtn.setBackground(UiKit.roundedRect(p.accent, 0, 0, UiKit.dp(act, 999)));
+        card.addView(openBtn);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { show(act, db, onTeamDataChanged); }
+        });
+        slot.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    public static void show(final Activity act, final UserDb db, final Runnable onChanged) {
+        final ThemeEngine.Palette p = ThemeEngine.current(act);
+        final State st = new State();
+        final String myKey = UserDb.computeOwnerKey(db.getSessionPhone(), db.getSessionEmail());
+        final String myName = db.getSessionName();
+        final Dialog dlg = new Dialog(act, p.isLight
+                ? android.R.style.Theme_DeviceDefault_Light_NoActionBar
+                : android.R.style.Theme_DeviceDefault_NoActionBar);
+
+        LinearLayout root = new LinearLayout(act);
+        root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(p.bg);
+
+        LinearLayout header = new LinearLayout(act);
+        header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 14), UiKit.dp(act, 14), UiKit.dp(act, 10));
+        TextView btnBack = outlinedBtn(act, p, "\u2190");
+        btnBack.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { dlg.dismiss(); } });
+        header.addView(btnBack);
+
+        LinearLayout titleCol = new LinearLayout(act); titleCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tcLp.leftMargin = UiKit.dp(act, 10);
+        TextView tvHead = new TextView(act);
+        tvHead.setText("Team Admin"); tvHead.setTextColor(p.text);
+        tvHead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
+        tvHead.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        titleCol.addView(tvHead);
+
+        final TextView tvMeta = new TextView(act);
+        tvMeta.setText("Loading team data..."); tvMeta.setTextColor(p.subtext);
+        tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        titleCol.addView(tvMeta);
+        header.addView(titleCol, tcLp);
+
+        final TextView btnRefresh = outlinedBtn(act, p, "Refresh");
+        header.addView(btnRefresh);
+        root.addView(header);
+
+        final LinearLayout tabBar = new LinearLayout(act);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 2), UiKit.dp(act, 14), UiKit.dp(act, 10));
+        root.addView(tabBar);
+
+        ScrollView scroll = new ScrollView(act); scroll.setFillViewport(true);
+        final LinearLayout content = new LinearLayout(act);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 4), UiKit.dp(act, 14), UiKit.dp(act, 28));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        dlg.setContentView(root);
+        Window w = dlg.getWindow();
+        if (w != null) w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+
+        final Runnable[] renderRef = new Runnable[1];
+        final Runnable[] reloadRef = new Runnable[1];
+
+        reloadRef[0] = new Runnable() {
+            @Override public void run() {
+                st.loading = true; st.error = ""; tvMeta.setText("Syncing with cloud..."); renderRef[0].run();
+                TeamAdminSync.fetchTeamDataAsync(new TeamAdminSync.DataCallback() {
+                    @Override public void onResult(boolean ok, TeamAdminSync.TeamSnapshot snap, String error) {
+                        if (!dlg.isShowing() || act.isFinishing() || act.isDestroyed()) return;
+                        st.loading = false;
+                        if (ok) {
+                            st.snap = snap; st.error = "";
+                            tvMeta.setText(snap.users.size() + " Members \u2022 " + snap.enquiries.size() + " Enquiries \u2022 " + snap.customers.size() + " Customers");
+                        } else { st.error = error; tvMeta.setText("Load failed"); }
+                        renderRef[0].run();
+                    }
+                });
+            }
+        };
+
+        renderRef[0] = new Runnable() {
+            @Override public void run() {
+                tabBar.removeAllViews();
+                String[] keys = {"members", "enquiries", "customers"}, labels = {"Members", "Enquiries", "Customers"};
+                for (int i = 0; i < 3; i++) {
+                    final String k = keys[i];
+                    View.OnClickListener click = new View.OnClickListener() { @Override public void onClick(View v) { st.tab = k; renderRef[0].run(); } };
+                    TextView tv = k.equals(st.tab) ? EnquiryViews.filledChip(act, p, labels[i], click) : EnquiryViews.outlinedChip(act, p, labels[i], click);
+                    tv.setGravity(Gravity.CENTER);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (i < 2) lp.rightMargin = UiKit.dp(act, 6);
+                    tabBar.addView(tv, lp);
+                }
+                content.removeAllViews();
+                if (st.loading && st.snap.users.isEmpty()) { content.addView(infoCard(act, p, "Loading...", "Fetching team records.")); return; }
+                if (!st.error.isEmpty()) { content.addView(infoCard(act, p, "Could not load team data", st.error)); return; }
+                if ("members".equals(st.tab)) renderMembers(act, db, p, st, myKey, myName, content, renderRef[0], reloadRef[0]);
+                else if ("enquiries".equals(st.tab)) renderEnquiries(act, p, st, content, renderRef[0], reloadRef[0], onChanged);
+                else renderCustomers(act, p, st, content, renderRef[0], reloadRef[0], onChanged);
+            }
+        };
+        btnRefresh.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { reloadRef[0].run(); } });
+        dlg.show();
+        reloadRef[0].run();
+    }
+
+    private static void renderMembers(final Activity act, final UserDb db, final ThemeEngine.Palette p,
+                                      final State st, final String myKey, final String myName,
+                                      LinearLayout content, final Runnable render, final Runnable reload) {
+        TextView btnAddAdmin = EnquiryViews.filledChip(act, p, "+ Add Admin Email / Phone",
+                new View.OnClickListener() { @Override public void onClick(View v) { showAddAdminDialog(act, p, myName, reload); } });
+        LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addLp.bottomMargin = UiKit.dp(act, 12);
+        content.addView(btnAddAdmin, addLp);
+        content.addView(UiKit.label(act, "TEAM MEMBERS (" + st.snap.users.size() + ")"), UiKit.fullWidthLp(act, 6));
+
+        if (st.snap.users.isEmpty()) {
+            content.addView(infoCard(act, p, "No registered members yet", "Teammates appear here after they register and sync."), UiKit.fullWidthLp(act, 12));
+        } else {
+            for (int i = 0; i < st.snap.users.size(); i++) {
+                final TeamAdminSync.TeamUser u = st.snap.users.get(i);
+                int total = 0, due = 0, td = 0, booked = 0, fav = 0;
+                for (int j = 0; j < st.snap.enquiries.size(); j++) {
+                    TeamAdminSync.TeamEnquiry e = st.snap.enquiries.get(j);
+                    if (!u.ownerKey.equals(e.ownerKey)) continue;
+                    total++;
+                    String dk = dueKind(e);
+                    if ("overdue".equals(dk) || "today".equals(dk)) due++;
+                    if (e.testDrive) td++;
+                    if ("Booked".equalsIgnoreCase(e.status) || "Delivered".equalsIgnoreCase(e.status)) booked++;
+                    if (e.favorite) fav++;
+                }
+                final boolean isSelf = myKey != null && myKey.equals(u.ownerKey);
+                LinearLayout card = new LinearLayout(act);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
+                card.setBackground(UiKit.roundedRect(p.card, u.isAdmin ? p.accent : p.border, UiKit.dp(act, 1), UiKit.dp(act, 14)));
+
+                LinearLayout top = new LinearLayout(act); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
+                TextView tvName = new TextView(act);
+                tvName.setText(u.name + (isSelf ? " (You)" : "")); tvName.setTextColor(p.text);
+                tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); tvName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                info.addView(tvName);
+
+                TextView tvContact = new TextView(act);
+                tvContact.setText(u.phone + (u.email.isEmpty() ? "" : " \u2022 " + u.email));
+                tvContact.setTextColor(p.subtext); tvContact.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+                info.addView(tvContact);
+                top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                int rBg = u.isAdmin ? Color.argb(p.isLight ? 32 : 52, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)) : p.inputBg;
+                top.addView(badge(act, u.isAdmin ? "ADMIN" : "MEMBER", rBg, u.isAdmin ? p.accent : p.subtext));
+                card.addView(top);
+
+                TextView tvStats = new TextView(act);
+                tvStats.setText("Total: " + total + "   Due: " + due + "   TD: " + td + "   Booked: " + booked + "   Fav: " + fav);
+                tvStats.setTextColor(p.text); tvStats.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                LinearLayout.LayoutParams sLp = UiKit.fullWidthLp(act, 10); sLp.topMargin = UiKit.dp(act, 8);
+                card.addView(tvStats, sLp);
+
+                LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
+                acts.addView(actionBtn(act, "View Leads (" + total + ")", p.accent, EnquiryViews.onAccentColor(p.accent), 0,
+                        new View.OnClickListener() { @Override public void onClick(View v) { st.ownerFilter = u.ownerKey; st.tab = "enquiries"; render.run(); } }), actMargin(act));
+
+                if (!isSelf) {
+                    final boolean targetAdmin = !u.isAdmin;
+                    int bg = targetAdmin ? p.inputBg : Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+                    acts.addView(actionBtn(act, targetAdmin ? "Make Admin" : "Remove Admin", bg, targetAdmin ? p.accent : p.err, targetAdmin ? p.accent : 0,
+                            new View.OnClickListener() {
+                                @Override public void onClick(View v) {
+                                    new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p))
+                                            .setTitle(targetAdmin ? "Make Admin?" : "Remove Admin?")
+                                            .setMessage((targetAdmin ? "Grant full Admin access to " : "Revoke Admin access from ") + u.name + "?")
+                                            .setNegativeButton("Cancel", null)
+                                            .setPositiveButton("Confirm", new DialogInterface.OnClickListener() {
+                                                @Override public void onClick(DialogInterface d, int w) {
+                                                    TeamAdminSync.setUserAdminAsync(u, targetAdmin, myName, new TeamAdminSync.OpCallback() {
+                                                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Role updated" : "Failed: " + err); if (ok) reload.run(); }
+                                                    });
+                                                }
+                                            }).show();
+                                }
+                            }));
+                }
+                card.addView(acts);
+                content.addView(card, UiKit.fullWidthLp(act, 10));
+            }
+        }
+
+        LinearLayout.LayoutParams laLp = UiKit.fullWidthLp(act, 6); laLp.topMargin = UiKit.dp(act, 10);
+        content.addView(UiKit.label(act, "PRE-APPROVED ADMIN LIST (" + st.snap.admins.size() + ")"), laLp);
+        for (int i = 0; i < st.snap.admins.size(); i++) {
+            final TeamAdminSync.AdminEntry a = st.snap.admins.get(i);
+            final boolean isMyEntry = (!TeamAdminSync.normEmail(a.email).isEmpty() && TeamAdminSync.normEmail(a.email).equals(TeamAdminSync.normEmail(db.getSessionEmail())))
+                    || (!TeamAdminSync.normDigits(a.phone).isEmpty() && TeamAdminSync.phoneMatches(a.phone, db.getSessionPhone()));
+            LinearLayout row = new LinearLayout(act);
+            row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10), UiKit.dp(act, 12), UiKit.dp(act, 10));
+            row.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+
+            LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
+            String label = (!a.email.isEmpty() ? a.email : "") + (!a.email.isEmpty() && !a.phone.isEmpty() ? " \u2022 " : "") + (!a.phone.isEmpty() ? a.phone : "");
+            TextView tvMain = new TextView(act);
+            tvMain.setText(label.isEmpty() ? "(Empty)" : label); tvMain.setTextColor(p.text); tvMain.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            info.addView(tvMain);
+            if (!a.note.isEmpty() || isMyEntry) {
+                TextView tvNote = new TextView(act);
+                tvNote.setText((a.note.isEmpty() ? "" : a.note) + (isMyEntry ? " (You)" : ""));
+                tvNote.setTextColor(p.muted); tvNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                info.addView(tvNote);
+            }
+            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+            row.addView(actionBtn(act, "Remove", errBg, p.err, 0, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p)).setTitle("Remove Admin Entry?")
+                            .setMessage(isMyEntry ? "Warning: this matches your own Admin account. Remove anyway?" : "Remove from Admin allowlist?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface d, int w) {
+                                    TeamAdminSync.removeAdminEntryAsync(a.id, new TeamAdminSync.OpCallback() {
+                                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Removed" : "Failed: " + err); if (ok) reload.run(); }
+                                    });
+                                }
+                            }).show();
+                }
+            }));
+            content.addView(row, UiKit.fullWidthLp(act, 6));
+        }
+    }
+
+    private static void renderEnquiries(final Activity act, final ThemeEngine.Palette p, final State st,
+                                        LinearLayout content, final Runnable render, final Runnable reload, final Runnable onChanged) {
+        addOwnerChips(act, p, st, true, content, render);
+        LinearLayout sortRow = new LinearLayout(act); sortRow.setOrientation(LinearLayout.HORIZONTAL);
+        String sortLabel = "next_asc".equals(st.enqSort) ? "Soonest" : "name".equals(st.enqSort) ? "A\u2013Z" : "Latest";
+        sortRow.addView(EnquiryViews.outlinedChip(act, p, "Sort: " + sortLabel, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                st.enqSort = "updated_desc".equals(st.enqSort) ? "next_asc" : "next_asc".equals(st.enqSort) ? "name" : "updated_desc";
+                render.run();
+            }
+        }));
+        content.addView(sortRow, UiKit.fullWidthLp(act, 8));
+
+        HorizontalScrollView fScroll = new HorizontalScrollView(act); fScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout fRow = new LinearLayout(act); fRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < ENQ_FILTERS.length; i++) {
+            final String f = ENQ_FILTERS[i];
+            View.OnClickListener click = new View.OnClickListener() { @Override public void onClick(View v) { st.enqFilter = f; render.run(); } };
+            TextView chip = f.equals(st.enqFilter) ? EnquiryViews.filledChip(act, p, f, click) : EnquiryViews.outlinedChip(act, p, f, click);
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cLp.rightMargin = UiKit.dp(act, 6);
+            fRow.addView(chip, cLp);
+        }
+        fScroll.addView(fRow); content.addView(fScroll, UiKit.fullWidthLp(act, 10));
+
+        List<TeamAdminSync.TeamEnquiry> shown = new ArrayList<TeamAdminSync.TeamEnquiry>();
+        for (int i = 0; i < st.snap.enquiries.size(); i++) {
+            TeamAdminSync.TeamEnquiry e = st.snap.enquiries.get(i);
+            if (!"ALL".equals(st.ownerFilter) && !st.ownerFilter.equals(e.ownerKey)) continue;
+            if (matchesEnqFilter(e, st.enqFilter)) shown.add(e);
+        }
+        Collections.sort(shown, new Comparator<TeamAdminSync.TeamEnquiry>() {
+            @Override public int compare(TeamAdminSync.TeamEnquiry a, TeamAdminSync.TeamEnquiry b) {
+                if ("name".equals(st.enqSort)) return a.name.compareToIgnoreCase(b.name);
+                if ("next_asc".equals(st.enqSort)) {
+                    String na = a.nextFollowUpDate.isEmpty() ? "9999-99-99" : a.nextFollowUpDate;
+                    String nb = b.nextFollowUpDate.isEmpty() ? "9999-99-99" : b.nextFollowUpDate;
+                    return na.compareTo(nb);
+                }
+                return Long.compare(b.updatedAt, a.updatedAt);
+            }
+        });
+        TextView tvCnt = new TextView(act);
+        tvCnt.setText("Showing " + shown.size() + " enquiries"); tvCnt.setTextColor(p.muted); tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        content.addView(tvCnt, UiKit.fullWidthLp(act, 8));
+        if (shown.isEmpty()) { content.addView(infoCard(act, p, "No matching enquiries", "Change member or status filter.")); return; }
+        for (int i = 0; i < shown.size(); i++) content.addView(buildEnquiryCard(act, p, st, shown.get(i), reload, onChanged), UiKit.fullWidthLp(act, 10));
+    }
+
+    private static void renderCustomers(final Activity act, final ThemeEngine.Palette p, final State st,
+                                        LinearLayout content, final Runnable render, final Runnable reload, final Runnable onChanged) {
+        addOwnerChips(act, p, st, false, content, render);
+        LinearLayout fRow = new LinearLayout(act); fRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < CUST_FILTERS.length; i++) {
+            final String f = CUST_FILTERS[i];
+            View.OnClickListener click = new View.OnClickListener() { @Override public void onClick(View v) { st.custFilter = f; render.run(); } };
+            TextView chip = f.equals(st.custFilter) ? EnquiryViews.filledChip(act, p, f, click) : EnquiryViews.outlinedChip(act, p, f, click);
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cLp.rightMargin = UiKit.dp(act, 6);
+            fRow.addView(chip, cLp);
+        }
+        content.addView(fRow, UiKit.fullWidthLp(act, 10));
+
+        List<TeamAdminSync.TeamCustomer> shown = new ArrayList<TeamAdminSync.TeamCustomer>();
+        for (int i = 0; i < st.snap.customers.size(); i++) {
+            TeamAdminSync.TeamCustomer c = st.snap.customers.get(i);
+            if (!"ALL".equals(st.ownerFilter) && !st.ownerFilter.equals(c.ownerKey)) continue;
+            if ("\u2764\uFE0F Favorite".equals(st.custFilter) && !c.favorite) continue;
+            shown.add(c);
+        }
+        if (shown.isEmpty()) { content.addView(infoCard(act, p, "No matching customers", "Change member or filter.")); return; }
+        for (int i = 0; i < shown.size(); i++) {
+            final TeamAdminSync.TeamCustomer cu = shown.get(i);
+            LinearLayout card = new LinearLayout(act);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
+            card.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 14)));
+
+            LinearLayout top = new LinearLayout(act); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
+            TextView tvOwner = new TextView(act);
+            tvOwner.setText("Member: " + ownerName(st.snap, cu.ownerKey)); tvOwner.setTextColor(p.accent);
+            tvOwner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f); tvOwner.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            info.addView(tvOwner);
+            TextView tvName = new TextView(act);
+            tvName.setText(cu.name); tvName.setTextColor(p.text); tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            tvName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            info.addView(tvName);
+            TextView tvSub = new TextView(act);
+            tvSub.setText(cu.phone + (cu.city.isEmpty() ? "" : " \u2022 " + cu.city));
+            tvSub.setTextColor(p.subtext); tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            info.addView(tvSub);
+            top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView favBtn = new TextView(act);
+            favBtn.setText(cu.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D"); favBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+            favBtn.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 2), UiKit.dp(act, 4), UiKit.dp(act, 2));
+            favBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    cu.favorite = !cu.favorite;
+                    TeamAdminSync.updateCustomerAsync(cu, false, new TeamAdminSync.OpCallback() {
+                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Updated" : "Failed: " + err); if (ok) { reload.run(); if (onChanged != null) onChanged.run(); } }
+                    });
+                }
+            });
+            top.addView(favBtn); card.addView(top);
+
+            if (!cu.notes.isEmpty()) {
+                TextView tvNotes = new TextView(act);
+                tvNotes.setText(cu.notes); tvNotes.setTextColor(p.text); tvNotes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                LinearLayout.LayoutParams nLp = UiKit.fullWidthLp(act, 8); nLp.topMargin = UiKit.dp(act, 6);
+                card.addView(tvNotes, nLp);
+            } else { card.addView(new View(act), new LinearLayout.LayoutParams(1, UiKit.dp(act, 8))); }
+
+            LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
+            acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
+            acts.addView(actionBtn(act, "SMS", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.sendSms(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
+            acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { showEditCustomerDialog(act, p, cu, reload, onChanged); } }), actMargin(act));
+            int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+            acts.addView(actionBtn(act, "Delete", errBg, p.err, 0, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p)).setTitle("Delete Customer?")
+                            .setMessage("Remove " + cu.name + " from team cloud?").setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface d, int w) {
+                                    TeamAdminSync.updateCustomerAsync(cu, true, new TeamAdminSync.OpCallback() {
+                                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Deleted" : "Failed: " + err); if (ok) { reload.run(); if (onChanged != null) onChanged.run(); } }
+                                    });
+                                }
+                            }).show();
+                }
+            }));
+            card.addView(acts);
+            content.addView(card, UiKit.fullWidthLp(act, 10));
+        }
+    }
+
+    private static LinearLayout buildEnquiryCard(
+            final Activity act, final ThemeEngine.Palette p,
+            final State st, final TeamAdminSync.TeamEnquiry e,
+            final Runnable reload, final Runnable onChanged) {
+        String dk = dueKind(e);
+        boolean isOv = "overdue".equals(dk);
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12),
+                UiKit.dp(act, 14), UiKit.dp(act, 12));
+        card.setBackground(UiKit.roundedRect(p.card,
+                isOv ? p.err : p.border, UiKit.dp(act, isOv ? 2 : 1),
+                UiKit.dp(act, 14)));
+        LinearLayout top = new LinearLayout(act);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.TOP);
+        LinearLayout info = new LinearLayout(act);
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView tvOw = new TextView(act);
+        tvOw.setText(ownerName(st.snap, e.ownerKey) + " \u2022 " + e.code
+                + (e.city.isEmpty() ? "" : " \u2022 " + e.city));
+        tvOw.setTextColor(p.accent);
+        tvOw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
+        tvOw.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        info.addView(tvOw);
+        TextView tvNm = new TextView(act);
+        tvNm.setText(e.name); tvNm.setTextColor(p.text);
+        tvNm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        tvNm.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvNm.setSingleLine(true);
+        tvNm.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(tvNm);
+        TextView tvMd = new TextView(act);
+        tvMd.setText(e.model + (e.phone.isEmpty() ? "" : " \u2022 " + e.phone));
+        tvMd.setTextColor(p.subtext);
+        tvMd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        info.addView(tvMd);
+        top.addView(info, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView fav = new TextView(act);
+        fav.setText(e.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D");
+        fav.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        fav.setPadding(UiKit.dp(act, 6), UiKit.dp(act, 2),
+                UiKit.dp(act, 4), UiKit.dp(act, 2));
+        fav.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                e.favorite = !e.favorite;
+                TeamAdminSync.updateEnquiryAsync(e, false,
+                        new TeamAdminSync.OpCallback() {
+                    @Override public void onResult(boolean ok, String err) {
+                        toast(act, ok ? "Updated" : "Failed: " + err);
+                        if (ok) {
+                            reload.run();
+                            if (onChanged != null) onChanged.run();
+                        }
+                    }
+                });
+            }
+        });
+        top.addView(fav);
+        LinearLayout bd = new LinearLayout(act);
+        bd.setOrientation(LinearLayout.VERTICAL);
+        bd.setGravity(Gravity.END);
+        int[] sc = statusColors(p, e.status);
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        bLp.leftMargin = UiKit.dp(act, 4);
+        bLp.bottomMargin = UiKit.dp(act, 4);
+        bd.addView(badge(act, e.status, sc[0], sc[1]), bLp);
+        String dt = "overdue".equals(dk) ? "Overdue" : "today".equals(dk)
+                ? "Today" : "upcoming".equals(dk) ? "Upcoming"
+                : "closed".equals(dk) ? "Closed" : "No Date";
+        int[] dc = dueColors(p, dk);
+        bd.addView(badge(act, dt, dc[0], dc[1]));
+        top.addView(bd);
+        card.addView(top);
+        addEnqCardBody(act, p, card, e, reload, onChanged);
+        return card;
+    }
+
+    private static void addEnqCardBody(
+            final Activity act, final ThemeEngine.Palette p,
+            LinearLayout card, final TeamAdminSync.TeamEnquiry e,
+            final Runnable reload, final Runnable onChanged) {
+        LinearLayout dRow = new LinearLayout(act);
+        dRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams dLp = UiKit.fullWidthLp(act, 8);
+        dLp.topMargin = UiKit.dp(act, 8);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lb.rightMargin = UiKit.dp(act, 4);
+        LinearLayout.LayoutParams rb = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rb.leftMargin = UiKit.dp(act, 4);
+        dRow.addView(miniBox(act, p, "FOLLOW-UP",
+                EnquiryStore.formatDate(e.followUpDate)), lb);
+        dRow.addView(miniBox(act, p, "NEXT FOLLOW-UP",
+                EnquiryStore.formatDate(e.nextFollowUpDate)), rb);
+        card.addView(dRow, dLp);
+        card.addView(miniBox(act, p, "REMARK",
+                e.remark.isEmpty() ? "No remark yet." : e.remark),
+                UiKit.fullWidthLp(act, 8));
+        LinearLayout yn = new LinearLayout(act);
+        yn.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams y1 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        y1.rightMargin = UiKit.dp(act, 4);
+        LinearLayout.LayoutParams y2 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        y2.leftMargin = UiKit.dp(act, 4);
+        yn.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", e.testDrive,
+                new EnquiryDialogs.BoolCallback() {
+            @Override public void onChanged(boolean v) {
+                if (e.testDrive == v) return;
+                e.testDrive = v;
+                TeamAdminSync.updateEnquiryAsync(e, false,
+                        new TeamAdminSync.OpCallback() {
+                    @Override public void onResult(boolean ok, String err) {
+                        toast(act, ok ? "Updated" : "Failed: " + err);
+                        if (ok) reload.run();
+                    }
+                });
+            }
+        }), y1);
+        yn.addView(EnquiryDialogs.buildYnRow(act, p, "F2F Meet", e.homeMeet,
+                new EnquiryDialogs.BoolCallback() {
+            @Override public void onChanged(boolean v) {
+                if (e.homeMeet == v) return;
+                e.homeMeet = v;
+                TeamAdminSync.updateEnquiryAsync(e, false,
+                        new TeamAdminSync.OpCallback() {
+                    @Override public void onResult(boolean ok, String err) {
+                        toast(act, ok ? "Updated" : "Failed: " + err);
+                        if (ok) reload.run();
+                    }
+                });
+            }
+        }), y2);
+        card.addView(yn, UiKit.fullWidthLp(act, 10));
+        addEnqCardActions(act, p, card, e, reload, onChanged);
+    }
+
+    private static void addEnqCardActions(
+            final Activity act, final ThemeEngine.Palette p,
+            LinearLayout card, final TeamAdminSync.TeamEnquiry e,
+            final Runnable reload, final Runnable onChanged) {
+        HorizontalScrollView hs = new HorizontalScrollView(act);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout acts = new LinearLayout(act);
+        acts.setOrientation(LinearLayout.HORIZONTAL);
+        acts.addView(actionBtn(act, "Log Update", p.accent,
+                EnquiryViews.onAccentColor(p.accent), 0,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showLogDialog(act, p, e, reload, onChanged);
+                    }
+                }), actMargin(act));
+        acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        EnquiryDialogs.dialPhone(act, e.phone);
+                    }
+                }), actMargin(act));
+        acts.addView(actionBtn(act, "SMS", p.inputBg, p.text, p.border,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        EnquiryDialogs.sendSms(act, e.phone,
+                                "Hello " + e.name + ", re: " + e.model + ".");
+                    }
+                }), actMargin(act));
+        acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showEditEnquiryDialog(act, p, e, reload, onChanged);
+                    }
+                }), actMargin(act));
+        int eBg = Color.argb(p.isLight ? 30 : 48,
+                Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+        acts.addView(actionBtn(act, "Delete", eBg, p.err, 0,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        new AlertDialog.Builder(act,
+                                EnquiryDialogs.dialogTheme(p))
+                                .setTitle("Delete Enquiry?")
+                                .setMessage("Remove " + e.name + "?")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete",
+                                        new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(
+                                            DialogInterface d, int w) {
+                                        TeamAdminSync.updateEnquiryAsync(e,
+                                                true,
+                                                new TeamAdminSync.OpCallback() {
+                                            @Override public void onResult(
+                                                    boolean ok, String err) {
+                                                toast(act, ok ? "Deleted"
+                                                        : "Failed: " + err);
+                                                if (ok) {
+                                                    reload.run();
+                                                    if (onChanged != null)
+                                                        onChanged.run();
+                                                }
+                                            }
+                                        });
+                                    }
+                                }).show();
+                    }
+                }));
+        hs.addView(acts);
+        card.addView(hs);
+    }
+
+    private static void showAddAdminDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            final String actorName, final Runnable reload) {
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 10));
+        final EditText etEm = UiKit.input(act, "Admin Email ID",
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        final EditText etPh = UiKit.input(act, "Admin Phone",
+                InputType.TYPE_CLASS_PHONE);
+        final EditText etNt = UiKit.input(act, "Note (optional)",
+                InputType.TYPE_CLASS_TEXT);
+        addField(act, form, "Email ID", etEm);
+        addField(act, form, "Phone Number", etPh);
+        addField(act, form, "Note", etNt);
+        final AlertDialog dlg = new AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Pre-Approve Admin").setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Add Admin", null).create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String em = etEm.getText().toString().trim();
+                        String ph = etPh.getText().toString().trim();
+                        String nt = etNt.getText().toString().trim();
+                        if (em.isEmpty() && ph.isEmpty()) {
+                            toast(act, "Enter Email or Phone"); return;
+                        }
+                        if (nt.isEmpty()) nt = "Added by " + actorName;
+                        TeamAdminSync.addAdminEntryAsync(em, ph, nt,
+                                new TeamAdminSync.OpCallback() {
+                            @Override public void onResult(
+                                    boolean ok, String err) {
+                                toast(act, ok ? "Admin added"
+                                        : "Failed: " + err);
+                                if (ok) { dlg.dismiss(); reload.run(); }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private static void showEditEnquiryDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            final TeamAdminSync.TeamEnquiry e,
+            final Runnable reload, final Runnable onChanged) {
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 14));
+        sv.addView(form);
+        final EditText etNm = UiKit.input(act, "Customer Name",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final EditText etPh = UiKit.input(act, "Phone",
+                InputType.TYPE_CLASS_PHONE);
+        final EditText etMd = UiKit.input(act, "Car Model",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final Spinner spSt = styledSpinner(act, p,
+                EnquiryDialogs.STATUS_LIST, e.status);
+        final EditText etRm = UiKit.input(act, "Remark",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etRm.setSingleLine(false); etRm.setMinLines(2);
+        etRm.setGravity(Gravity.TOP | Gravity.START);
+        final EditText etCt = UiKit.input(act, "City",
+                InputType.TYPE_CLASS_TEXT);
+        final Spinner spSrc = styledSpinner(act, p,
+                EnquiryDialogs.SOURCE_LIST, e.source);
+        final Spinner spFin = styledSpinner(act, p,
+                EnquiryDialogs.FINANCE_LIST, e.finance);
+        final EditText etBg = UiKit.input(act, "Budget",
+                InputType.TYPE_CLASS_TEXT);
+        etNm.setText(e.name); etPh.setText(e.phone); etMd.setText(e.model);
+        etRm.setText(e.remark); etCt.setText(e.city); etBg.setText(e.budget);
+        final String[] fu = {e.followUpDate.isEmpty()
+                ? EnquiryStore.todayIso() : e.followUpDate};
+        final String[] nx = {e.nextFollowUpDate};
+        final boolean[] td = {e.testDrive}, f2 = {e.homeMeet};
+        final boolean[] fav = {e.favorite};
+        final TextView fuB = dateButton(act, p, EnquiryStore.formatDate(fu[0]));
+        fuB.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                pickDate(act, p, fu[0], fuB, fu);
+            }
+        });
+        final TextView nxB = dateButton(act, p, nx[0].isEmpty()
+                ? "Pick date" : EnquiryStore.formatDate(nx[0]));
+        nxB.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String b = nx[0].isEmpty() ? EnquiryStore.todayIso() : nx[0];
+                pickDate(act, p, b, nxB, nx);
+            }
+        });
+        addField(act, form, "Customer Name *", etNm);
+        addField(act, form, "Phone *", etPh);
+        addField(act, form, "Car Model *", etMd);
+        addField(act, form, "Follow-up Date", fuB);
+        addField(act, form, "Status", spSt);
+        addField(act, form, "Remark", etRm);
+        addField(act, form, "Next Follow-up Date", nxB);
+        form.addView(quickDaysRow(act, p, nxB, nx));
+        LinearLayout yn = new LinearLayout(act);
+        yn.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams yLp = UiKit.fullWidthLp(act, 6);
+        yLp.topMargin = UiKit.dp(act, 12);
+        form.addView(yn, yLp);
+        bindYnRows(act, p, yn, td, f2);
+        LinearLayout.LayoutParams fLp = UiKit.fullWidthLp(act, 6);
+        fLp.topMargin = UiKit.dp(act, 8);
+        form.addView(buildFavToggle(act, p, fav, "Favorite (Yes)"), fLp);
+        addField(act, form, "City", etCt);
+        addField(act, form, "Source", spSrc);
+        addField(act, form, "Purchase Type", spFin);
+        addField(act, form, "Budget", etBg);
+
+        final AlertDialog dlg = new AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Edit " + e.code).setView(sv)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null).create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String nm = etNm.getText().toString().trim();
+                        String ph = etPh.getText().toString().trim();
+                        String md = etMd.getText().toString().trim();
+                        if (nm.isEmpty() || ph.isEmpty() || md.isEmpty()) {
+                            toast(act, "Enter Name, Phone & Model"); return;
+                        }
+                        e.name = nm; e.phone = ph; e.model = md;
+                        e.followUpDate = fu[0]; e.nextFollowUpDate = nx[0];
+                        e.status = EnquiryDialogs.STATUS_LIST[
+                                spSt.getSelectedItemPosition()];
+                        e.remark = etRm.getText().toString().trim();
+                        e.city = etCt.getText().toString().trim();
+                        e.source = EnquiryDialogs.SOURCE_LIST[
+                                spSrc.getSelectedItemPosition()];
+                        e.finance = EnquiryDialogs.FINANCE_LIST[
+                                spFin.getSelectedItemPosition()];
+                        e.budget = etBg.getText().toString().trim();
+                        e.testDrive = td[0]; e.homeMeet = f2[0];
+                        e.favorite = fav[0];
+                        TeamAdminSync.updateEnquiryAsync(e, false,
+                                new TeamAdminSync.OpCallback() {
+                            @Override public void onResult(
+                                    boolean ok, String err) {
+                                toast(act, ok ? "Updated" : "Failed: " + err);
+                                if (ok) {
+                                    dlg.dismiss(); reload.run();
+                                    if (onChanged != null) onChanged.run();
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private static void showLogDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            final TeamAdminSync.TeamEnquiry e,
+            final Runnable reload, final Runnable onChanged) {
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 14));
+        sv.addView(form);
+        TextView hd = new TextView(act);
+        hd.setText(e.code + " \u2022 " + e.name + " (" + e.model + ")");
+        hd.setTextColor(p.accent);
+        hd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        hd.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        form.addView(hd, UiKit.fullWidthLp(act, 6));
+        final String[] fu = {EnquiryStore.todayIso()};
+        final String[] nx = {EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 3)};
+        final boolean[] td = {e.testDrive}, f2 = {e.homeMeet};
+        final TextView fuB = dateButton(act, p, EnquiryStore.formatDate(fu[0]));
+        fuB.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                pickDate(act, p, fu[0], fuB, fu);
+            }
+        });
+        final Spinner spSt = styledSpinner(act, p,
+                EnquiryDialogs.STATUS_LIST, e.status);
+        final EditText etRm = UiKit.input(act, "Updated remark *",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etRm.setSingleLine(false); etRm.setMinLines(2);
+        etRm.setGravity(Gravity.TOP | Gravity.START);
+        final TextView nxB = dateButton(act, p, EnquiryStore.formatDate(nx[0]));
+        nxB.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                pickDate(act, p, nx[0], nxB, nx);
+            }
+        });
+        addField(act, form, "Follow-up Date", fuB);
+        addField(act, form, "Current Status", spSt);
+        LinearLayout yn = new LinearLayout(act);
+        yn.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams yLp = UiKit.fullWidthLp(act, 6);
+        yLp.topMargin = UiKit.dp(act, 10);
+        form.addView(yn, yLp);
+        bindYnRows(act, p, yn, td, f2);
+        addField(act, form, "Remark *", etRm);
+        addField(act, form, "Next Follow-up Date", nxB);
+        form.addView(quickDaysRow(act, p, nxB, nx));
+        final LinearLayout hBox = new LinearLayout(act);
+        hBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams hLp = UiKit.fullWidthLp(act, 4);
+        hLp.topMargin = UiKit.dp(act, 12);
+        form.addView(hBox, hLp);
+        loadLogHistory(act, p, e.syncUid, hBox);
+        final AlertDialog dlg = new AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Log Follow-Up (Admin)").setView(sv)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save Update", null).create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String rm = etRm.getText().toString().trim();
+                        if (rm.isEmpty()) {
+                            toast(act, "Enter a remark"); return;
+                        }
+                        String sLbl = EnquiryDialogs.STATUS_LIST[
+                                spSt.getSelectedItemPosition()];
+                        TeamAdminSync.logFollowUpAsync(e, fu[0], sLbl, rm,
+                                nx[0], td[0], f2[0],
+                                new TeamAdminSync.OpCallback() {
+                            @Override public void onResult(
+                                    boolean ok, String err) {
+                                toast(act, ok ? "Logged" : "Failed: " + err);
+                                if (ok) {
+                                    dlg.dismiss(); reload.run();
+                                    if (onChanged != null) onChanged.run();
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private static void loadLogHistory(
+            final Activity act, final ThemeEngine.Palette p,
+            String syncUid, final LinearLayout hBox) {
+        TeamAdminSync.fetchLogsAsync(syncUid, new TeamAdminSync.LogsCallback() {
+            @Override public void onResult(
+                    boolean ok, List<TeamAdminSync.TeamLog> logs, String err) {
+                hBox.removeAllViews();
+                if (!ok || logs.isEmpty()) return;
+                hBox.addView(UiKit.label(act,
+                        "Recent History (" + logs.size() + ")"),
+                        UiKit.fullWidthLp(act, 6));
+                int max = Math.min(logs.size(), 4);
+                for (int i = 0; i < max; i++) {
+                    TeamAdminSync.TeamLog l = logs.get(i);
+                    LinearLayout row = new LinearLayout(act);
+                    row.setOrientation(LinearLayout.VERTICAL);
+                    row.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 8),
+                            UiKit.dp(act, 10), UiKit.dp(act, 8));
+                    row.setBackground(UiKit.roundedRect(p.inputBg, p.border,
+                            UiKit.dp(act, 1), UiKit.dp(act, 10)));
+                    TextView m = new TextView(act);
+                    m.setText(EnquiryStore.formatDate(l.logDate)
+                            + " \u2022 " + l.status);
+                    m.setTextColor(p.accent);
+                    m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                    m.setTypeface(Typeface.create(
+                            "sans-serif-medium", Typeface.BOLD));
+                    TextView r = new TextView(act);
+                    r.setText(l.remark); r.setTextColor(p.text);
+                    r.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                    row.addView(m); row.addView(r);
+                    hBox.addView(row, UiKit.fullWidthLp(act, 6));
+                }
+            }
+        });
+    }
+
+    private static void showEditCustomerDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            final TeamAdminSync.TeamCustomer cu,
+            final Runnable reload, final Runnable onChanged) {
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 14));
+        sv.addView(form);
+        final EditText etN = UiKit.input(act, "Name *",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final EditText etP = UiKit.input(act, "Phone *",
+                InputType.TYPE_CLASS_PHONE);
+        final EditText etC = UiKit.input(act, "City",
+                InputType.TYPE_CLASS_TEXT);
+        final EditText etNo = UiKit.input(act, "Notes",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etNo.setSingleLine(false); etNo.setMinLines(2);
+        etNo.setGravity(Gravity.TOP | Gravity.START);
+        etN.setText(cu.name); etP.setText(cu.phone);
+        etC.setText(cu.city); etNo.setText(cu.notes);
+        final boolean[] fav = {cu.favorite};
+        addField(act, form, "Name *", etN);
+        addField(act, form, "Phone *", etP);
+        addField(act, form, "City", etC);
+        addField(act, form, "Notes", etNo);
+        LinearLayout.LayoutParams fLp = UiKit.fullWidthLp(act, 4);
+        fLp.topMargin = UiKit.dp(act, 10);
+        form.addView(buildFavToggle(act, p, fav, "Favorite Customer (Yes)"),
+                fLp);
+        final AlertDialog dlg = new AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Edit Customer").setView(sv)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null).create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String nm = etN.getText().toString().trim();
+                        String ph = etP.getText().toString().trim();
+                        if (nm.isEmpty() || ph.isEmpty()) {
+                            toast(act, "Enter Name & Phone"); return;
+                        }
+                        cu.name = nm; cu.phone = ph;
+                        cu.city = etC.getText().toString().trim();
+                        cu.notes = etNo.getText().toString().trim();
+                        cu.favorite = fav[0];
+                        TeamAdminSync.updateCustomerAsync(cu, false,
+                                new TeamAdminSync.OpCallback() {
+                            @Override public void onResult(
+                                    boolean ok, String err) {
+                                toast(act, ok ? "Saved" : "Failed: " + err);
+                                if (ok) {
+                                    dlg.dismiss(); reload.run();
+                                    if (onChanged != null) onChanged.run();
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private static void addOwnerChips(
+            final Activity act, final ThemeEngine.Palette p,
+            final State st, boolean forEnq,
+            LinearLayout content, final Runnable render) {
+        HorizontalScrollView hsv = new HorizontalScrollView(act);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int allCnt = forEnq ? st.snap.enquiries.size()
+                : st.snap.customers.size();
+        View.OnClickListener ac = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                st.ownerFilter = "ALL"; render.run();
+            }
+        };
+        TextView c0 = "ALL".equals(st.ownerFilter)
+                ? EnquiryViews.filledChip(act, p, "All Team (" + allCnt + ")", ac)
+                : EnquiryViews.outlinedChip(act, p,
+                        "All Team (" + allCnt + ")", ac);
+        LinearLayout.LayoutParams lp0 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp0.rightMargin = UiKit.dp(act, 6);
+        row.addView(c0, lp0);
+        for (int i = 0; i < st.snap.users.size(); i++) {
+            final TeamAdminSync.TeamUser u = st.snap.users.get(i);
+            int cnt = 0;
+            if (forEnq) {
+                for (int j = 0; j < st.snap.enquiries.size(); j++)
+                    if (u.ownerKey.equals(st.snap.enquiries.get(j).ownerKey))
+                        cnt++;
+            } else {
+                for (int j = 0; j < st.snap.customers.size(); j++)
+                    if (u.ownerKey.equals(st.snap.customers.get(j).ownerKey))
+                        cnt++;
+            }
+            View.OnClickListener clk = new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    st.ownerFilter = u.ownerKey; render.run();
+                }
+            };
+            String sn = u.name.contains(" ")
+                    ? u.name.substring(0, u.name.indexOf(' ')) : u.name;
+            String lbl = sn + " (" + cnt + ")";
+            TextView ch = u.ownerKey.equals(st.ownerFilter)
+                    ? EnquiryViews.filledChip(act, p, lbl, clk)
+                    : EnquiryViews.outlinedChip(act, p, lbl, clk);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = UiKit.dp(act, 6);
+            row.addView(ch, lp);
+        }
+        hsv.addView(row);
+        content.addView(hsv, UiKit.fullWidthLp(act, 8));
+    }
+
+    private static String ownerName(
+            TeamAdminSync.TeamSnapshot snap, String key) {
+        if (key == null) return "Member";
+        for (int i = 0; i < snap.users.size(); i++)
+            if (key.equals(snap.users.get(i).ownerKey))
+                return snap.users.get(i).name;
+        return "Member";
+    }
+
+    private static String dueKind(TeamAdminSync.TeamEnquiry e) {
+        if ("Delivered".equalsIgnoreCase(e.status)
+                || "Lost".equalsIgnoreCase(e.status)) return "closed";
+        if (e.nextFollowUpDate == null || e.nextFollowUpDate.isEmpty())
+            return "none";
+        int c = e.nextFollowUpDate.compareTo(EnquiryStore.todayIso());
+        return c < 0 ? "overdue" : c == 0 ? "today" : "upcoming";
+    }
+
+    private static boolean matchesEnqFilter(
+            TeamAdminSync.TeamEnquiry e, String f) {
+        if (f == null || "All".equals(f)) return true;
+        if ("\u2764\uFE0F Favorite".equals(f)) return e.favorite;
+        String dk = dueKind(e);
+        if ("Due & Overdue".equals(f))
+            return "overdue".equals(dk) || "today".equals(dk);
+        if ("Today".equals(f)) return "today".equals(dk);
+        if ("Overdue".equals(f)) return "overdue".equals(dk);
+        if ("TD Yes".equals(f)) return e.testDrive;
+        if ("F2F Yes".equals(f)) return e.homeMeet;
+        return e.status.equalsIgnoreCase(f);
+    }
+
+    private static TextView buildFavToggle(
+            Activity act, final ThemeEngine.Palette p,
+            final boolean[] fav, final String yesText) {
+        final TextView tv = new TextView(act);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 10),
+                UiKit.dp(act, 14), UiKit.dp(act, 10));
+        final Runnable style = new Runnable() {
+            @Override public void run() {
+                tv.setText(fav[0] ? "\u2764\uFE0F " + yesText
+                        : "\uD83E\uDD0D Mark as Favorite");
+                tv.setTextColor(fav[0]
+                        ? Color.parseColor("#FB7185") : p.subtext);
+                int bg = fav[0] ? Color.argb(44, 244, 63, 94) : p.inputBg;
+                int bd = fav[0] ? Color.parseColor("#F43F5E") : p.border;
+                tv.setBackground(UiKit.roundedRect(
+                        bg, bd, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+            }
+        };
+        style.run();
+        tv.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                fav[0] = !fav[0]; style.run();
+            }
+        });
+        return tv;
+    }
+
+    private static void bindYnRows(
+            final Activity act, final ThemeEngine.Palette p,
+            final LinearLayout box, final boolean[] td, final boolean[] f2) {
+        box.removeAllViews();
+        box.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", td[0],
+                new EnquiryDialogs.BoolCallback() {
+            @Override public void onChanged(boolean v) {
+                if (td[0] == v) return; td[0] = v;
+                box.post(new Runnable() {
+                    @Override public void run() {
+                        bindYnRows(act, p, box, td, f2);
+                    }
+                });
+            }
+        }), UiKit.fullWidthLp(act, 8));
+        box.addView(EnquiryDialogs.buildYnRow(act, p, "Home / F2F Meet", f2[0],
+                new EnquiryDialogs.BoolCallback() {
+            @Override public void onChanged(boolean v) {
+                if (f2[0] == v) return; f2[0] = v;
+                box.post(new Runnable() {
+                    @Override public void run() {
+                        bindYnRows(act, p, box, td, f2);
+                    }
+                });
+            }
+        }), UiKit.fullWidthLp(act, 0));
+    }
+
+    private static LinearLayout quickDaysRow(
+            final Activity act, ThemeEngine.Palette p,
+            final TextView btn, final String[] ref) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = UiKit.dp(act, 7);
+        row.setLayoutParams(rLp);
+        int[] days = {1, 2, 3, 7};
+        for (int i = 0; i < days.length; i++) {
+            final int d = days[i];
+            TextView ch = new TextView(act);
+            ch.setText("+" + d + "d"); ch.setTextColor(p.accent);
+            ch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            ch.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            ch.setPadding(UiKit.dp(act, 11), UiKit.dp(act, 5),
+                    UiKit.dp(act, 11), UiKit.dp(act, 5));
+            ch.setBackground(UiKit.roundedRect(p.inputBg, p.border,
+                    UiKit.dp(act, 1), UiKit.dp(act, 999)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = UiKit.dp(act, 7);
+            ch.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    ref[0] = EnquiryStore.addDaysIso(EnquiryStore.todayIso(), d);
+                    btn.setText(EnquiryStore.formatDate(ref[0]));
+                }
+            });
+            row.addView(ch, lp);
+        }
+        return row;
+    }
+
+    private static LinearLayout infoCard(
+            Activity act, ThemeEngine.Palette p, String title, String desc) {
+        LinearLayout c = new LinearLayout(act);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 16),
+                UiKit.dp(act, 16), UiKit.dp(act, 16));
+        c.setBackground(UiKit.roundedRect(p.card, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 14)));
+        TextView t = new TextView(act);
+        t.setText(title); t.setTextColor(p.text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        TextView d = new TextView(act);
+        d.setText(desc); d.setTextColor(p.subtext);
+        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        c.addView(t); c.addView(d);
+        return c;
+    }
+
+    private static LinearLayout miniBox(
+            Activity act, ThemeEngine.Palette p, String label, String value) {
+        LinearLayout b = new LinearLayout(act);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 7),
+                UiKit.dp(act, 10), UiKit.dp(act, 7));
+        b.setBackground(UiKit.roundedRect(p.inputBg, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 10)));
+        TextView l = new TextView(act);
+        l.setText(label); l.setTextColor(p.muted);
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        l.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        TextView v = new TextView(act);
+        v.setText(value); v.setTextColor(p.text);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        b.addView(l); b.addView(v);
+        return b;
+    }
+
+    private static TextView badge(Activity act, String label, int bg, int fg) {
+        TextView tv = new TextView(act);
+        tv.setText(label); tv.setTextColor(fg);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 3),
+                UiKit.dp(act, 9), UiKit.dp(act, 3));
+        tv.setBackground(UiKit.roundedRect(bg, 0, 0, UiKit.dp(act, 999)));
+        return tv;
+    }
+
+    private static TextView outlinedBtn(
+            Activity act, ThemeEngine.Palette p, String label) {
+        TextView tv = new TextView(act);
+        tv.setText(label); tv.setTextColor(p.text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 7),
+                UiKit.dp(act, 12), UiKit.dp(act, 7));
+        tv.setBackground(UiKit.roundedRect(p.card, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 999)));
+        return tv;
+    }
+
+    private static TextView actionBtn(
+            Activity act, String label, int bg, int fg, int stroke,
+            View.OnClickListener click) {
+        TextView tv = new TextView(act);
+        tv.setText(label); tv.setTextColor(fg);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 7),
+                UiKit.dp(act, 12), UiKit.dp(act, 7));
+        tv.setBackground(UiKit.roundedRect(bg, stroke,
+                stroke == 0 ? 0 : UiKit.dp(act, 1), UiKit.dp(act, 999)));
+        tv.setOnClickListener(click);
+        return tv;
+    }
+
+    private static LinearLayout.LayoutParams actMargin(Activity act) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = UiKit.dp(act, 6);
+        return lp;
+    }
+
+    private static TextView dateButton(
+            Activity act, ThemeEngine.Palette p, String text) {
+        TextView tv = new TextView(act);
+        tv.setText(text); tv.setTextColor(p.text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        tv.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12),
+                UiKit.dp(act, 14), UiKit.dp(act, 12));
+        tv.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder,
+                UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        return tv;
+    }
+
+    private static void pickDate(
+            Activity act, ThemeEngine.Palette p, String iso,
+            final TextView btn, final String[] ref) {
+        Calendar c = EnquiryStore.parseIso(iso);
+        new DatePickerDialog(act, EnquiryDialogs.dialogTheme(p),
+                new DatePickerDialog.OnDateSetListener() {
+            @Override public void onDateSet(
+                    DatePicker v, int y, int m, int d) {
+                ref[0] = String.format(Locale.US, "%04d-%02d-%02d",
+                        y, m + 1, d);
+                btn.setText(EnquiryStore.formatDate(ref[0]));
+            }
+        }, c.get(Calendar.YEAR), c.get(Calendar.MONTH),
+                c.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private static Spinner styledSpinner(
+            Activity act, final ThemeEngine.Palette p,
+            String[] items, String sel) {
+        Spinner sp = new Spinner(act);
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(
+                act, android.R.layout.simple_spinner_item, items) {
+            @Override public View getView(int pos, View cv, ViewGroup par) {
+                TextView tv = (TextView) super.getView(pos, cv, par);
+                tv.setTextColor(p.text);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setPadding(UiKit.dp(getContext(), 12),
+                        UiKit.dp(getContext(), 11),
+                        UiKit.dp(getContext(), 12),
+                        UiKit.dp(getContext(), 11));
+                return tv;
+            }
+            @Override public View getDropDownView(
+                    int pos, View cv, ViewGroup par) {
+                TextView tv = (TextView) super.getDropDownView(pos, cv, par);
+                tv.setTextColor(p.text); tv.setBackgroundColor(p.card);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setPadding(UiKit.dp(getContext(), 14),
+                        UiKit.dp(getContext(), 12),
+                        UiKit.dp(getContext(), 14),
+                        UiKit.dp(getContext(), 12));
+                return tv;
+            }
+        };
+        sp.setAdapter(ad);
+        sp.setBackground(UiKit.roundedRect(p.inputBg, p.inputBorder,
+                UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        for (int i = 0; i < items.length; i++)
+            if (items[i].equalsIgnoreCase(sel)) { sp.setSelection(i); break; }
+        return sp;
+    }
+
+    private static void addField(
+            Activity act, LinearLayout parent, String label, View field) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiKit.dp(act, 10);
+        lp.bottomMargin = UiKit.dp(act, 4);
+        parent.addView(UiKit.label(act, label), lp);
+        parent.addView(field, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private static int[] statusColors(ThemeEngine.Palette p, String status) {
+        int a = p.isLight ? 32 : 50;
+        if ("Hot".equalsIgnoreCase(status)) {
+            int c = Color.parseColor(p.isLight ? "#DC2626" : "#FB7185");
+            return new int[]{Color.argb(a, Color.red(c),
+                    Color.green(c), Color.blue(c)), c};
+        }
+        if ("Warm".equalsIgnoreCase(status)) {
+            int c = Color.parseColor(p.isLight ? "#D97706" : "#FBBF24");
+            return new int[]{Color.argb(a, Color.red(c),
+                    Color.green(c), Color.blue(c)), c};
+        }
+        if ("Booked".equalsIgnoreCase(status)
+                || "Delivered".equalsIgnoreCase(status))
+            return new int[]{Color.argb(a, Color.red(p.ok),
+                    Color.green(p.ok), Color.blue(p.ok)), p.ok};
+        if ("Cold".equalsIgnoreCase(status))
+            return new int[]{Color.argb(a, Color.red(p.accent),
+                    Color.green(p.accent), Color.blue(p.accent)), p.accent};
+        return new int[]{p.inputBg, p.subtext};
+    }
+
+    private static int[] dueColors(ThemeEngine.Palette p, String dk) {
+        int a = p.isLight ? 32 : 50;
+        if ("overdue".equals(dk))
+            return new int[]{Color.argb(a, Color.red(p.err),
+                    Color.green(p.err), Color.blue(p.err)), p.err};
+        if ("today".equals(dk))
+            return new int[]{Color.argb(a, Color.red(p.accent),
+                    Color.green(p.accent), Color.blue(p.accent)), p.accent};
+        return new int[]{p.inputBg, p.subtext};
+    }
+
+    private static void toast(Activity act, String msg) {
+        Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();
+    }
+}

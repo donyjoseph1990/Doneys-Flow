@@ -23,8 +23,8 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CloudSync {
-    private static final String SUPABASE_URL = "https://hvcvsegyqggqxtbuyftj.supabase.co";
-    private static final String SUPABASE_KEY = "sb_publishable_YTRReP-tgehSa2IhMxi_cQ_Fi2HDwSL";
+    static final String SUPABASE_URL = "https://hvcvsegyqggqxtbuyftj.supabase.co";
+    static final String SUPABASE_KEY = "sb_publishable_YTRReP-tgehSa2IhMxi_cQ_Fi2HDwSL";
 
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
     private static volatile String lastStatusLabel = "Cloud Ready";

@@ -74,6 +74,15 @@ public class DashboardView {
         topBar.setGravity(Gravity.TOP);
         body.addView(topBar, UiKit.fullWidthLp(act, 16));
 
+
+        LinearLayout adSlot = new LinearLayout(act);
+        adSlot.setOrientation(LinearLayout.VERTICAL);
+        adSlot.setVisibility(View.GONE);
+        body.addView(adSlot, UiKit.fullWidthLp(act, 14));
+        TeamAdminDialog.attachDashboardBanner(act, db, adSlot,
+                new Runnable() {
+            @Override public void run() { listener.onDataChanged(); }
+        });
         LinearLayout leftCol = new LinearLayout(act);
         leftCol.setOrientation(LinearLayout.VERTICAL);
         topBar.addView(leftCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
