@@ -254,7 +254,7 @@ public class CatalogViews {
         final boolean isEdit = existing != null;
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        final final boolean[] favRef = {existing != null && existing.favorite};
+        final boolean[] favRef = {existing != null && existing.favorite};
         ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
