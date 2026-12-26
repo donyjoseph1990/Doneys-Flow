@@ -33,6 +33,23 @@ import java.util.List;
 import java.util.Locale;
 
 public class TeamAdminDialog {
+    private static final String[] DEF_SOURCES = {
+        "Walk-in", "Phone Call", "Referral",
+        "Showroom Event", "Website", "Existing Customer"
+    };
+    private static final String[] DEF_FINANCES = {
+        "Finance", "Cash", "Exchange + Finance", "Undecided"
+    };
+    private static String[] withCur(String[] b, String cur) {
+        String c = cur == null ? "" : cur.trim();
+        if (c.isEmpty()) return b;
+        for (int i = 0; i < b.length; i++)
+            if (b[i].equalsIgnoreCase(c)) return b;
+        String[] o = new String[b.length + 1];
+        o[0] = c;
+        System.arraycopy(b, 0, o, 1, b.length);
+        return o;
+    }
     private static final String[] ENQ_FILTERS = {
             "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Today", "Overdue",
             "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost", "TD Yes", "F2F Yes"
@@ -749,10 +766,10 @@ public class TeamAdminDialog {
         etRm.setGravity(Gravity.TOP | Gravity.START);
         final EditText etCt = UiKit.input(act, "City",
                 InputType.TYPE_CLASS_TEXT);
-        final Spinner spSrc = styledSpinner(act, p,
-                EnquiryDialogs.SOURCE_LIST, e.source);
-        final Spinner spFin = styledSpinner(act, p,
-                EnquiryDialogs.FINANCE_LIST, e.finance);
+        final String[] srcOpts = withCur(DEF_SOURCES, e.source);
+        final Spinner spSrc = styledSpinner(act, p, srcOpts, e.source);
+        final String[] finOpts = withCur(DEF_FINANCES, e.finance);
+        final Spinner spFin = styledSpinner(act, p, finOpts, e.finance);
         final EditText etBg = UiKit.input(act, "Budget",
                 InputType.TYPE_CLASS_TEXT);
         etNm.setText(e.name); etPh.setText(e.phone); etMd.setText(e.model);
@@ -822,9 +839,9 @@ public class TeamAdminDialog {
                                 spSt.getSelectedItemPosition()];
                         e.remark = etRm.getText().toString().trim();
                         e.city = etCt.getText().toString().trim();
-                        e.source = EnquiryDialogs.SOURCE_LIST[
+                        e.source = srcOpts[
                                 spSrc.getSelectedItemPosition()];
-                        e.finance = EnquiryDialogs.FINANCE_LIST[
+                        e.finance = finOpts[
                                 spFin.getSelectedItemPosition()];
                         e.budget = etBg.getText().toString().trim();
                         e.testDrive = td[0]; e.homeMeet = f2[0];
