@@ -270,7 +270,7 @@ public class CloudSync {
         JSONArray batch = new JSONArray();
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, name, phone, city, notes, created_at, updated_at, COALESCE(deleted, 0) "
-                        + "FROM customers", null);
+                        + ", is_favorite FROM customers", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));

@@ -249,7 +249,7 @@ public class EnquiryStore {
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, created_at "
-                        + "FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
+                        + ", is_favorite FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Enquiry e = new Enquiry();
