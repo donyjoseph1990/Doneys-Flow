@@ -17,6 +17,11 @@ public class Enquiry {
     public boolean testDrive = false;
     public boolean homeMeet = false;
     public boolean favorite = false;
+    public boolean hasExchange = false;
+    public String exchangeModel = "";
+    public String exchangeYear = "";
+    public String exchangeKm = "";
+    public String exchangeValue = "";
     public String createdAt = "";
 
     public static class FollowUpLog {

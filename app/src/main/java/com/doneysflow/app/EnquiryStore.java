@@ -124,6 +124,11 @@ public class EnquiryStore {
         cv.put("test_drive", e.testDrive ? 1 : 0);
         cv.put("home_meet", e.homeMeet ? 1 : 0);
         cv.put("is_favorite", e.favorite ? 1 : 0);
+        cv.put("has_exchange", e.hasExchange ? 1 : 0);
+        cv.put("exchange_model", safe(e.exchangeModel));
+        cv.put("exchange_year", safe(e.exchangeYear));
+        cv.put("exchange_km", safe(e.exchangeKm));
+        cv.put("exchange_value", safe(e.exchangeValue));
         cv.put("created_at", safe(e.createdAt));
         cv.put("updated_at", now);
         cv.put("deleted", 0);
@@ -249,7 +254,7 @@ public class EnquiryStore {
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, created_at "
-                        + ", is_favorite FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
+                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Enquiry e = new Enquiry();
@@ -271,6 +276,16 @@ public class EnquiryStore {
                 e.homeMeet = c.getInt(14) == 1;
                 int favCol = c.getColumnIndex("is_favorite");
                 e.favorite = favCol >= 0 && c.getInt(favCol) == 1;
+                int hx = c.getColumnIndex("has_exchange");
+                e.hasExchange = hx >= 0 && c.getInt(hx) == 1;
+                int xm = c.getColumnIndex("exchange_model");
+                e.exchangeModel = xm >= 0 ? safe(c.getString(xm)) : "";
+                int xy = c.getColumnIndex("exchange_year");
+                e.exchangeYear = xy >= 0 ? safe(c.getString(xy)) : "";
+                int xk = c.getColumnIndex("exchange_km");
+                e.exchangeKm = xk >= 0 ? safe(c.getString(xk)) : "";
+                int xv = c.getColumnIndex("exchange_value");
+                e.exchangeValue = xv >= 0 ? safe(c.getString(xv)) : "";
                 e.createdAt = safe(c.getString(15));
                 list.add(e);
             }

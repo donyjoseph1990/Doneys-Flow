@@ -192,7 +192,7 @@ public class CloudSync {
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, "
-                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite FROM enquiries", null);
+                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value FROM enquiries", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
@@ -216,6 +216,7 @@ public class CloudSync {
                 o.put("home_meet", c.getInt(14));
                 int favIdxE = c.getColumnIndex("is_favorite");
                 o.put("is_favorite", favIdxE >= 0 ? c.getInt(favIdxE) : 0);
+                putExJson(o, c);
                 o.put("created_at", safe(c.getString(15)));
                 o.put("updated_at", c.getLong(16));
                 o.put("deleted", c.getInt(17));
@@ -446,6 +447,7 @@ public class CloudSync {
                 cv.put("test_drive", r.optInt("test_drive", 0));
                 cv.put("home_meet", r.optInt("home_meet", 0));
                     cv.put("is_favorite", r.optInt("is_favorite", 0));
+                    readExCv(cv, r);
                 cv.put("created_at", safe(r.optString("created_at", "")));
                 cv.put("updated_at", rUpd);
                 cv.put("deleted", r.optInt("deleted", 0));
@@ -846,5 +848,23 @@ public class CloudSync {
 
     private static String safe(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    private static void putExJson(JSONObject o, Cursor c) throws Exception {
+        int ih = c.getColumnIndex("has_exchange");
+        o.put("has_exchange", ih >= 0 ? c.getInt(ih) : 0);
+        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value"};
+        for (int i = 0; i < ks.length; i++) {
+            int ix = c.getColumnIndex(ks[i]);
+            o.put(ks[i], ix >= 0 ? safe(c.getString(ix)) : "");
+        }
+    }
+
+    private static void readExCv(ContentValues cv, JSONObject r) {
+        cv.put("has_exchange", r.optInt("has_exchange", 0));
+        cv.put("exchange_model", safe(r.optString("exchange_model", "")));
+        cv.put("exchange_year", safe(r.optString("exchange_year", "")));
+        cv.put("exchange_km", safe(r.optString("exchange_km", "")));
+        cv.put("exchange_value", safe(r.optString("exchange_value", "")));
     }
 }

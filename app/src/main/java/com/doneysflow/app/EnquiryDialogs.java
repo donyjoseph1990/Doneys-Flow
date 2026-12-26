@@ -334,6 +334,14 @@ public class EnquiryDialogs {
         favLp.topMargin = UiKit.dp(act, 10);
         form.addView(favToggle, favLp);
 
+        final boolean[] exRef = {isEdit && existing.hasExchange};
+        final EditText[] exF = new EditText[4];
+        ExchangeHelper.attachForm(act, p, form, exRef, exF,
+                isEdit ? existing.exchangeModel : "",
+                isEdit ? existing.exchangeYear : "",
+                isEdit ? existing.exchangeKm : "",
+                isEdit ? existing.exchangeValue : "");
+
         addField(act, form, "City", etCity);
 
         addFieldHeaderWithAction(act, p, form, "Source", "Add / Edit", new View.OnClickListener() {
@@ -402,6 +410,11 @@ public class EnquiryDialogs {
                         e.testDrive = tdRef[0];
                         e.homeMeet = f2fRef[0];
                         e.favorite = favRef[0];
+                        e.hasExchange = exRef[0];
+                        e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : "";
+                        e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : "";
+                        e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : "";
+                        e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : "";
 
                         if (isEdit) {
                             store.update(e);

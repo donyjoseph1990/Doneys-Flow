@@ -20,7 +20,7 @@ import java.util.List;
 
 public class EnquiryViews {
     public static final String[] FILTERS = {
-            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Today", "Overdue",
+            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Exchange", "Today", "Overdue",
             "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost",
             "TD Yes", "TD Pending", "F2F Yes", "F2F Pending"
     };
@@ -71,6 +71,7 @@ public class EnquiryViews {
     public static boolean matchesFilter(Enquiry e, String filter) {
         if (filter == null || "All".equals(filter)) return true;
         if ("\u2764\uFE0F Favorite".equals(filter)) return e.favorite;
+        if ("Exchange".equals(filter)) return e.hasExchange;
         String dk = EnquiryStore.dueKind(e);
         if ("Due & Overdue".equals(filter)) return "overdue".equals(dk) || "today".equals(dk);
         if ("Today".equals(filter)) return "today".equals(dk);
@@ -302,6 +303,12 @@ public class EnquiryViews {
 
         card.addView(miniBox(act, p, "CURRENT STATUS / REMARK",
                 e.remark.isEmpty() ? "No remark added yet." : e.remark), UiKit.fullWidthLp(act, 8));
+        if (e.hasExchange) {
+            String exS = ExchangeHelper.formatSummary(
+                    e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue);
+            card.addView(ExchangeHelper.buildInfoBox(act, p, exS),
+                    UiKit.fullWidthLp(act, 8));
+        }
 
         LinearLayout ynRow = new LinearLayout(act);
         ynRow.setOrientation(LinearLayout.HORIZONTAL);

@@ -43,6 +43,8 @@ public class TeamAdminSync {
         public String city = "", source = "Walk-in", finance = "Finance", budget = "";
         public String followUpDate = "", nextFollowUpDate = "", status = "Warm", remark = "", createdAt = "";
         public boolean testDrive = false, homeMeet = false, favorite = false;
+        public boolean hasExchange = false;
+        public String exchangeModel = "", exchangeYear = "", exchangeKm = "", exchangeValue = "";
         public long updatedAt;
     }
 
@@ -164,7 +166,7 @@ public class TeamAdminSync {
                         snap.users.add(u);
                     }
                     JSONArray eArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite&order=updated_at.desc"));
+                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value&order=updated_at.desc"));
                     for (int i = 0; i < eArr.length(); i++) {
                         JSONObject r = eArr.getJSONObject(i);
                         TeamEnquiry e = new TeamEnquiry();
@@ -180,6 +182,11 @@ public class TeamAdminSync {
                         e.remark = safe(r.optString("remark", ""));
                         e.testDrive = r.optInt("test_drive", 0) == 1; e.homeMeet = r.optInt("home_meet", 0) == 1;
                         e.favorite = r.optInt("is_favorite", 0) == 1;
+                        e.hasExchange = r.optInt("has_exchange", 0) == 1;
+                        e.exchangeModel = safe(r.optString("exchange_model", ""));
+                        e.exchangeYear = safe(r.optString("exchange_year", ""));
+                        e.exchangeKm = safe(r.optString("exchange_km", ""));
+                        e.exchangeValue = safe(r.optString("exchange_value", ""));
                         e.createdAt = safe(r.optString("created_at", "")); e.updatedAt = r.optLong("updated_at", 0L);
                         snap.enquiries.add(e);
                     }
@@ -371,7 +378,12 @@ public class TeamAdminSync {
         o.put("follow_up_date", e.followUpDate); o.put("next_follow_up_date", e.nextFollowUpDate);
         o.put("status", e.status); o.put("remark", e.remark);
         o.put("test_drive", e.testDrive ? 1 : 0); o.put("home_meet", e.homeMeet ? 1 : 0);
-        o.put("is_favorite", e.favorite ? 1 : 0); o.put("created_at", e.createdAt);
+        o.put("is_favorite", e.favorite ? 1 : 0);
+        o.put("has_exchange", e.hasExchange ? 1 : 0);
+        o.put("exchange_model", safe(e.exchangeModel));
+        o.put("exchange_year", safe(e.exchangeYear));
+        o.put("exchange_km", safe(e.exchangeKm));
+        o.put("exchange_value", safe(e.exchangeValue)); o.put("created_at", e.createdAt);
         o.put("updated_at", now); o.put("deleted", deleted ? 1 : 0);
         return o;
     }

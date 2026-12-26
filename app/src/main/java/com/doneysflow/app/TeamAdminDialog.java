@@ -51,7 +51,7 @@ public class TeamAdminDialog {
         return o;
     }
     private static final String[] ENQ_FILTERS = {
-            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Today", "Overdue",
+            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Exchange", "Today", "Overdue",
             "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost", "TD Yes", "F2F Yes"
     };
     private static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite"};
@@ -633,6 +633,12 @@ public class TeamAdminDialog {
         card.addView(miniBox(act, p, "REMARK",
                 e.remark.isEmpty() ? "No remark yet." : e.remark),
                 UiKit.fullWidthLp(act, 8));
+        if (e.hasExchange) {
+            String exS = ExchangeHelper.formatSummary(
+                    e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue);
+            card.addView(ExchangeHelper.buildInfoBox(act, p, exS),
+                    UiKit.fullWidthLp(act, 8));
+        }
         LinearLayout yn = new LinearLayout(act);
         yn.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams y1 = new LinearLayout.LayoutParams(
@@ -863,6 +869,10 @@ public class TeamAdminDialog {
         LinearLayout.LayoutParams fLp = UiKit.fullWidthLp(act, 6);
         fLp.topMargin = UiKit.dp(act, 8);
         form.addView(buildFavToggle(act, p, fav, "Favorite (Yes)"), fLp);
+        final boolean[] exRef = {e.hasExchange};
+        final EditText[] exF = new EditText[4];
+        ExchangeHelper.attachForm(act, p, form, exRef, exF,
+                e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue);
         addField(act, form, "City", etCt);
         addField(act, form, "Source", spSrc);
         addField(act, form, "Purchase Type", spFin);
@@ -898,7 +908,7 @@ public class TeamAdminDialog {
                                 spFin.getSelectedItemPosition()];
                         e.budget = etBg.getText().toString().trim();
                         e.testDrive = td[0]; e.homeMeet = f2[0];
-                        e.favorite = fav[0];
+                        e.favorite = fav[0]; e.hasExchange = exRef[0]; e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : ""; e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : ""; e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : ""; e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : "";
                         TeamAdminSync.updateEnquiryAsync(e, false,
                                 new TeamAdminSync.OpCallback() {
                             @Override public void onResult(
@@ -1207,6 +1217,7 @@ public class TeamAdminDialog {
             TeamAdminSync.TeamEnquiry e, String f) {
         if (f == null || "All".equals(f)) return true;
         if ("\u2764\uFE0F Favorite".equals(f)) return e.favorite;
+        if ("Exchange".equals(f)) return e.hasExchange;
         String dk = dueKind(e);
         if ("Due & Overdue".equals(f))
             return "overdue".equals(dk) || "today".equals(dk);

@@ -14,7 +14,7 @@ import java.util.UUID;
 
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
-    private static final int DB_VERSION = 5;
+    private static final int DB_VERSION = 6;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
@@ -124,6 +124,12 @@ public class UserDb extends SQLiteOpenHelper {
     
         try { d.execSQL("ALTER TABLE enquiries ADD COLUMN is_favorite INTEGER DEFAULT 0"); } catch (Exception ignored) {}
         try { d.execSQL("ALTER TABLE customers ADD COLUMN is_favorite INTEGER DEFAULT 0"); } catch (Exception ignored) {}
+    
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN has_exchange INTEGER DEFAULT 0"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN exchange_model TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN exchange_year TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN exchange_km TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN exchange_value TEXT DEFAULT ''"); } catch (Exception ignored) {}
     }
 
     private void ensureColumn(SQLiteDatabase d, String table, String col, String def) {
