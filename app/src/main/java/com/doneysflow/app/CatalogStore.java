@@ -76,6 +76,7 @@ public class CatalogStore {
         public String city = "";
         public String notes = "";
         public String createdAt = "";
+        public boolean favorite = false;
     }
 
     public static class Vehicle {
@@ -452,7 +453,7 @@ public class CatalogStore {
     public List<Customer> getCustomers() {
         List<Customer> list = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT id, name, phone, city, notes, created_at FROM customers "
+                "SELECT id, name, phone, city, notes, created_at, is_favorite FROM customers "
                         + "WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
@@ -462,6 +463,8 @@ public class CatalogStore {
                 cu.phone = safe(c.getString(2));
                 cu.city = safe(c.getString(3));
                 cu.notes = safe(c.getString(4));
+                int favCol = c.getColumnIndex("is_favorite");
+                cu.favorite = favCol >= 0 && c.getInt(favCol) == 1;
                 cu.createdAt = safe(c.getString(5));
                 list.add(cu);
             }
@@ -478,6 +481,7 @@ public class CatalogStore {
         cv.put("phone", safe(cu.phone));
         cv.put("city", safe(cu.city));
         cv.put("notes", safe(cu.notes));
+        cv.put("is_favorite", cu.favorite ? 1 : 0);
         cv.put("updated_at", now);
         cv.put("deleted", 0);
         if (cu.id > 0) {
@@ -625,4 +629,14 @@ public class CatalogStore {
     private String safe(String s) {
         return s == null ? "" : s.trim();
     }
+
+    public void updateCustomerFavorite(long id, boolean value) {
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("is_favorite", value ? 1 : 0);
+        try { cv.put("updated_at", System.currentTimeMillis()); } catch (Exception ignored) {}
+        sqlDb.update("customers", cv, "id = ?", new String[]{String.valueOf(id)});
+        
+    }
+
 }

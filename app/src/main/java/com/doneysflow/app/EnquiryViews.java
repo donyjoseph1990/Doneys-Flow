@@ -20,7 +20,7 @@ import java.util.List;
 
 public class EnquiryViews {
     public static final String[] FILTERS = {
-            "All", "Due & Overdue", "Today", "Overdue",
+            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Today", "Overdue",
             "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost",
             "TD Yes", "TD Pending", "F2F Yes", "F2F Pending"
     };
@@ -70,6 +70,7 @@ public class EnquiryViews {
 
     public static boolean matchesFilter(Enquiry e, String filter) {
         if (filter == null || "All".equals(filter)) return true;
+        if ("\u2764\uFE0F Favorite".equals(filter)) return e.favorite;
         String dk = EnquiryStore.dueKind(e);
         if ("Due & Overdue".equals(filter)) return "overdue".equals(dk) || "today".equals(dk);
         if ("Today".equals(filter)) return "today".equals(dk);
@@ -269,6 +270,19 @@ public class EnquiryViews {
                 : "closed".equals(dk) ? "Closed" : "No Date";
         int[] dc = dueColors(p, dk);
         badges.addView(badge(act, dueTxt, dc[0], dc[1]));
+        
+        TextView favBtn = new TextView(act);
+        favBtn.setText(e.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D");
+        favBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        favBtn.setPadding(UiKit.dp(act, 6), UiKit.dp(act, 2), UiKit.dp(act, 4), UiKit.dp(act, 2));
+        favBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                store.updateFavorite(e.id, !e.favorite);
+                if (onChanged != null) onChanged.run();
+            }
+        });
+        top.addView(favBtn);
         top.addView(badges);
         card.addView(top);
 

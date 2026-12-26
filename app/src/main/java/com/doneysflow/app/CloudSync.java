@@ -192,7 +192,7 @@ public class CloudSync {
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, "
-                        + "created_at, updated_at, COALESCE(deleted, 0) FROM enquiries", null);
+                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite FROM enquiries", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
@@ -214,6 +214,8 @@ public class CloudSync {
                 o.put("remark", safe(c.getString(12)));
                 o.put("test_drive", c.getInt(13));
                 o.put("home_meet", c.getInt(14));
+                int favIdxE = c.getColumnIndex("is_favorite");
+                o.put("is_favorite", favIdxE >= 0 ? c.getInt(favIdxE) : 0);
                 o.put("created_at", safe(c.getString(15)));
                 o.put("updated_at", c.getLong(16));
                 o.put("deleted", c.getInt(17));
@@ -280,6 +282,8 @@ public class CloudSync {
                 o.put("phone", safe(c.getString(2)));
                 o.put("city", safe(c.getString(3)));
                 o.put("notes", safe(c.getString(4)));
+                int favIdxC = c.getColumnIndex("is_favorite");
+                o.put("is_favorite", favIdxC >= 0 ? c.getInt(favIdxC) : 0);
                 o.put("created_at", safe(c.getString(5)));
                 o.put("updated_at", c.getLong(6));
                 o.put("deleted", c.getInt(7));
@@ -441,6 +445,7 @@ public class CloudSync {
                 cv.put("remark", safe(r.optString("remark", "")));
                 cv.put("test_drive", r.optInt("test_drive", 0));
                 cv.put("home_meet", r.optInt("home_meet", 0));
+                    cv.put("is_favorite", r.optInt("is_favorite", 0));
                 cv.put("created_at", safe(r.optString("created_at", "")));
                 cv.put("updated_at", rUpd);
                 cv.put("deleted", r.optInt("deleted", 0));
@@ -579,6 +584,7 @@ public class CloudSync {
                 cv.put("phone", safe(r.optString("phone", "")));
                 cv.put("city", safe(r.optString("city", "")));
                 cv.put("notes", safe(r.optString("notes", "")));
+                    cv.put("is_favorite", r.optInt("is_favorite", 0));
                 cv.put("created_at", safe(r.optString("created_at", "")));
                 cv.put("updated_at", rUpd);
                 cv.put("deleted", r.optInt("deleted", 0));

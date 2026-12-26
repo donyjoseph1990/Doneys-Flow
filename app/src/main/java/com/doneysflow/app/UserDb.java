@@ -14,7 +14,7 @@ import java.util.UUID;
 
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 5;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
@@ -121,6 +121,9 @@ public class UserDb extends SQLiteOpenHelper {
         ensureColumn(d, "follow_up_logs", "enquiry_uid", "TEXT");
 
         backfillSyncIds(d);
+    
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN is_favorite INTEGER DEFAULT 0"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE customers ADD COLUMN is_favorite INTEGER DEFAULT 0"); } catch (Exception ignored) {}
     }
 
     private void ensureColumn(SQLiteDatabase d, String table, String col, String def) {

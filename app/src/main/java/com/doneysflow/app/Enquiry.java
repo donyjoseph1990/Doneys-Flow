@@ -16,6 +16,7 @@ public class Enquiry {
     public String remark = "";
     public boolean testDrive = false;
     public boolean homeMeet = false;
+    public boolean favorite = false;
     public String createdAt = "";
 
     public static class FollowUpLog {

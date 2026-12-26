@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CatalogViews {
-    public static final String[] CUST_FILTERS = {"All", "With Enquiries", "No Enquiries"};
+    public static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite", "With Enquiries", "No Enquiries"};
     public static final String[] VEH_FILTERS = {"All", "In Stock", "TD Ready", "Petrol", "Diesel", "EV / Hybrid", "CNG"};
     public static final String[] FUEL_LIST = {"Petrol", "Diesel", "CNG", "EV", "Hybrid"};
     public static final String[] STOCK_LIST = {"In Stock", "Booking Open", "Waitlist", "Out of Stock"};
@@ -100,6 +100,7 @@ public class CatalogViews {
         List<CatalogStore.Customer> shown = new ArrayList<>();
         for (CatalogStore.Customer cu : all) {
             int cnt = catalog.countEnquiriesForPhone(cu.phone);
+            if ("\u2764\uFE0F Favorite".equals(activeFilter) && !cu.favorite) continue;
             if ("With Enquiries".equals(activeFilter) && cnt == 0) continue;
             if ("No Enquiries".equals(activeFilter) && cnt > 0) continue;
             shown.add(cu);
@@ -169,6 +170,21 @@ public class CatalogViews {
 
         int bBg = Color.argb(p.isLight ? 32 : 48, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent));
         TextView bCnt = pillBadge(act, enqCount + (enqCount == 1 ? " Enquiry" : " Enquiries"), bBg, p.accent);
+        
+        TextView favBtn = new TextView(act);
+        favBtn.setText(cu.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D");
+        favBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        favBtn.setPadding(UiKit.dp(act, 6), UiKit.dp(act, 2), UiKit.dp(act, 6), UiKit.dp(act, 2));
+        favBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean next = !cu.favorite;
+                catalog.updateCustomerFavorite(cu.id, next);
+                store.setFavoriteByPhone(cu.phone, next);
+                if (onChanged != null) onChanged.run();
+            }
+        });
+        top.addView(favBtn);
         top.addView(bCnt);
         card.addView(top, UiKit.fullWidthLp(act, cu.notes.isEmpty() ? 10 : 8));
 
@@ -238,7 +254,8 @@ public class CatalogViews {
         final boolean isEdit = existing != null;
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
-        final ScrollView sv = new ScrollView(act);
+        final final boolean[] favRef = {existing != null && existing.favorite};
+        ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 24));
@@ -266,6 +283,33 @@ public class CatalogViews {
         addField(act, form, "City", etCity);
         addField(act, form, "Notes", etNotes);
 
+        
+        final TextView favToggle = new TextView(act);
+        favToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        favToggle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        favToggle.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 10), UiKit.dp(act, 14), UiKit.dp(act, 10));
+        final Runnable styleFav = new Runnable() {
+            @Override
+            public void run() {
+                favToggle.setText(favRef[0] ? "\u2764\uFE0F Favorite Customer (Yes)" : "\uD83E\uDD0D Mark as Favorite");
+                favToggle.setTextColor(favRef[0] ? Color.parseColor("#FB7185") : p.subtext);
+                int bg = favRef[0] ? Color.argb(44, 244, 63, 94) : p.inputBg;
+                int bd = favRef[0] ? Color.parseColor("#F43F5E") : p.border;
+                favToggle.setBackground(UiKit.roundedRect(bg, bd, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+            }
+        };
+        styleFav.run();
+        favToggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                favRef[0] = !favRef[0];
+                styleFav.run();
+            }
+        });
+        LinearLayout.LayoutParams favLp = UiKit.fullWidthLp(act, 4);
+        favLp.topMargin = UiKit.dp(act, 12);
+        form.addView(favToggle, favLp);
+
         final AlertDialog dlg = new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p))
                 .setTitle(isEdit ? "Edit Customer" : "Add Customer")
                 .setView(sv)
@@ -292,7 +336,9 @@ public class CatalogViews {
                         cu.phone = ph;
                         cu.city = etCity.getText().toString().trim();
                         cu.notes = etNotes.getText().toString().trim();
+                        cu.favorite = favRef[0];
                         catalog.saveCustomer(cu);
+                        new EnquiryStore(new UserDb(act)).setFavoriteByPhone(cu.phone, cu.favorite);
                         Toast.makeText(act, isEdit ? "Customer updated" : "Customer added", Toast.LENGTH_SHORT).show();
                         dlg.dismiss();
                         if (onSaved != null) onSaved.run();

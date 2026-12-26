@@ -251,6 +251,7 @@ public class EnquiryDialogs {
                 ? existing.nextFollowUpDate : EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 2)};
         final boolean[] tdRef = {isEdit && existing.testDrive};
         final boolean[] f2fRef = {isEdit && existing.homeMeet};
+        final boolean[] favRef = {isEdit && existing.favorite};
 
         final TextView fuBtn = dateButton(act, p, EnquiryStore.formatDate(fuRef[0]));
         fuBtn.setOnClickListener(new View.OnClickListener() {
@@ -306,6 +307,32 @@ public class EnquiryDialogs {
         ynLp.topMargin = UiKit.dp(act, 12);
         form.addView(ynContainer, ynLp);
         bindYnRows(act, p, ynContainer, tdRef, f2fRef);
+
+        final TextView favToggle = new TextView(act);
+        favToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        favToggle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        favToggle.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 10), UiKit.dp(act, 14), UiKit.dp(act, 10));
+        final Runnable styleFav = new Runnable() {
+            @Override
+            public void run() {
+                favToggle.setText(favRef[0] ? "\u2764\uFE0F Favorite (Yes)" : "\uD83E\uDD0D Mark as Favorite");
+                favToggle.setTextColor(favRef[0] ? Color.parseColor("#FB7185") : p.subtext);
+                int bg = favRef[0] ? Color.argb(44, 244, 63, 94) : p.inputBg;
+                int bd = favRef[0] ? Color.parseColor("#F43F5E") : p.border;
+                favToggle.setBackground(UiKit.roundedRect(bg, bd, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+            }
+        };
+        styleFav.run();
+        favToggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                favRef[0] = !favRef[0];
+                styleFav.run();
+            }
+        });
+        LinearLayout.LayoutParams favLp = UiKit.fullWidthLp(act, 6);
+        favLp.topMargin = UiKit.dp(act, 10);
+        form.addView(favToggle, favLp);
 
         addField(act, form, "City", etCity);
 
@@ -374,6 +401,7 @@ public class EnquiryDialogs {
                         e.budget = etBudget.getText().toString().trim();
                         e.testDrive = tdRef[0];
                         e.homeMeet = f2fRef[0];
+                        e.favorite = favRef[0];
 
                         if (isEdit) {
                             store.update(e);

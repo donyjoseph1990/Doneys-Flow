@@ -123,6 +123,7 @@ public class EnquiryStore {
         cv.put("remark", safe(e.remark));
         cv.put("test_drive", e.testDrive ? 1 : 0);
         cv.put("home_meet", e.homeMeet ? 1 : 0);
+        cv.put("is_favorite", e.favorite ? 1 : 0);
         cv.put("created_at", safe(e.createdAt));
         cv.put("updated_at", now);
         cv.put("deleted", 0);
@@ -268,6 +269,8 @@ public class EnquiryStore {
                 e.remark = safe(c.getString(12));
                 e.testDrive = c.getInt(13) == 1;
                 e.homeMeet = c.getInt(14) == 1;
+                int favCol = c.getColumnIndex("is_favorite");
+                e.favorite = favCol >= 0 && c.getInt(favCol) == 1;
                 e.createdAt = safe(c.getString(15));
                 list.add(e);
             }
@@ -302,4 +305,66 @@ public class EnquiryStore {
     private String safe(String s) {
         return s == null ? "" : s.trim();
     }
+
+    public void updateFavorite(long id, boolean value) {
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("is_favorite", value ? 1 : 0);
+        try { cv.put("updated_at", System.currentTimeMillis()); } catch (Exception ignored) {}
+        sqlDb.update("enquiries", cv, "id = ?", new String[]{String.valueOf(id)});
+        Cursor c = sqlDb.rawQuery("SELECT phone FROM enquiries WHERE id = ? LIMIT 1", new String[]{String.valueOf(id)});
+        try {
+            if (c.moveToFirst()) syncCustomerFavByPhone(sqlDb, c.getString(0), value);
+        } finally {
+            c.close();
+        }
+        
+    }
+
+    public void setFavoriteByPhone(String phone, boolean value) {
+        String norm = normDigits(phone);
+        if (norm.isEmpty()) return;
+        SQLiteDatabase sqlDb = db.getWritableDatabase();
+        Cursor c = sqlDb.rawQuery("SELECT id, phone FROM enquiries", null);
+        try {
+            while (c.moveToNext()) {
+                if (norm.equals(normDigits(c.getString(1)))) {
+                    ContentValues cv = new ContentValues();
+                    cv.put("is_favorite", value ? 1 : 0);
+                    try { cv.put("updated_at", System.currentTimeMillis()); } catch (Exception ignored) {}
+                    sqlDb.update("enquiries", cv, "id = ?", new String[]{String.valueOf(c.getLong(0))});
+                }
+            }
+        } finally {
+            c.close();
+        }
+        
+    }
+
+    private void syncCustomerFavByPhone(SQLiteDatabase sqlDb, String phone, boolean value) {
+        String norm = normDigits(phone);
+        if (norm.isEmpty()) return;
+        try {
+            Cursor c = sqlDb.rawQuery("SELECT id, phone FROM customers", null);
+            try {
+                while (c.moveToNext()) {
+                    if (norm.equals(normDigits(c.getString(1)))) {
+                        ContentValues cv = new ContentValues();
+                        cv.put("is_favorite", value ? 1 : 0);
+                        try { cv.put("updated_at", System.currentTimeMillis()); } catch (Exception ignored) {}
+                        sqlDb.update("customers", cv, "id = ?", new String[]{String.valueOf(c.getLong(0))});
+                    }
+                }
+            } finally {
+                c.close();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static String normDigits(String raw) {
+        if (raw == null) return "";
+        String d = raw.replaceAll("[^0-9]", "");
+        return d.length() > 10 ? d.substring(d.length() - 10) : d;
+    }
+
 }
