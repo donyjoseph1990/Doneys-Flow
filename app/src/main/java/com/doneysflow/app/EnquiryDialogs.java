@@ -57,19 +57,51 @@ public class EnquiryDialogs {
         }
     }
 
-    public static void sendSms(Activity act, String raw, String body) {
-        String clean = raw == null ? "" : raw.replaceAll("[^+0-9]", "");
-        if (clean.isEmpty()) {
-            toast(act, "No phone number saved");
+    public static int waBg(ThemeEngine.Palette p) {
+        return Color.argb(p.isLight ? 28 : 44, 37, 211, 102);
+    }
+
+    public static int waFg(ThemeEngine.Palette p) {
+        return Color.parseColor(p.isLight ? "#15803D" : "#4ADE80");
+    }
+
+    public static void openWhatsApp(Activity act, String raw, String body) {
+        String in = raw == null ? "" : raw.trim();
+        boolean hasPlus = in.startsWith("+");
+        String digits = in.replaceAll("[^0-9]", "");
+        if (digits.startsWith("00")) {
+            digits = digits.substring(2);
+            hasPlus = true;
+        }
+        if (!hasPlus && digits.length() == 11 && digits.startsWith("0")) {
+            digits = "91" + digits.substring(1);
+        } else if (!hasPlus && digits.length() == 10) {
+            digits = "91" + digits;
+        }
+        if (digits.length() < 8) {
+            toast(act, "No valid phone number saved");
             return;
         }
-        try {
-            Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + clean));
-            i.putExtra("sms_body", body == null ? "" : body);
-            act.startActivity(i);
-        } catch (ActivityNotFoundException ex) {
-            toast(act, "No SMS app available");
+        String url = "https://wa.me/" + digits;
+        if (body != null && !body.trim().isEmpty()) {
+            try {
+                url += "?text=" + java.net.URLEncoder.encode(
+                        body.trim(), "UTF-8").replace("+", "%20");
+            } catch (Exception ignored) {
+            }
         }
+        Uri uri = Uri.parse(url);
+        String[] pkgs = {"com.whatsapp", "com.whatsapp.w4b", null};
+        for (int i = 0; i < pkgs.length; i++) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                if (pkgs[i] != null) intent.setPackage(pkgs[i]);
+                act.startActivity(intent);
+                return;
+            } catch (ActivityNotFoundException ignored) {
+            }
+        }
+        toast(act, "WhatsApp not installed");
     }
 
     public static void confirmDelete(final Activity act, final EnquiryStore store,

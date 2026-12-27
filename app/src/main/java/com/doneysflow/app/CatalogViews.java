@@ -215,10 +215,10 @@ public class CatalogViews {
                 EnquiryDialogs.dialPhone(act, cu.phone);
             }
         }), btnGap(act));
-        acts.addView(smallBtn(act, "SMS", p.inputBg, p.text, p.border, new View.OnClickListener() {
+        acts.addView(smallBtn(act, "WhatsApp", p.inputBg, p.text, p.border, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                EnquiryDialogs.sendSms(act, cu.phone, "Hello " + cu.name + ", ");
+                EnquiryDialogs.openWhatsApp(act, cu.phone, "Hello " + cu.name + ", ");
             }
         }), btnGap(act));
         acts.addView(smallBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() {

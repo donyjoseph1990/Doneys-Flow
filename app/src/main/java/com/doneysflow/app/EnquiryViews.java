@@ -388,10 +388,10 @@ public class EnquiryViews {
                 EnquiryDialogs.dialPhone(act, e.phone);
             }
         }), actMargin(act));
-        acts.addView(actionBtn(act, "SMS", p.inputBg, p.text, p.border, new View.OnClickListener() {
+        acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                EnquiryDialogs.sendSms(act, e.phone, "Hello " + e.name + ", following up regarding " + e.model + ".");
+                EnquiryDialogs.openWhatsApp(act, e.phone, "Hello " + e.name + ", following up regarding " + e.model + ".");
             }
         }), actMargin(act));
         acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() {

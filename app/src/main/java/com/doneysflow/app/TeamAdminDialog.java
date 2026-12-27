@@ -525,7 +525,7 @@ public class TeamAdminDialog {
 
             LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
             acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
-            acts.addView(actionBtn(act, "SMS", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.sendSms(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
+            acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.openWhatsApp(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
             acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { showEditCustomerDialog(act, p, cu, reload, onChanged); } }), actMargin(act));
             int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
             acts.addView(actionBtn(act, "Delete", errBg, p.err, 0, new View.OnClickListener() {
@@ -724,10 +724,10 @@ public class TeamAdminDialog {
                         EnquiryDialogs.dialPhone(act, e.phone);
                     }
                 }), actMargin(act));
-        acts.addView(actionBtn(act, "SMS", p.inputBg, p.text, p.border,
+        acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        EnquiryDialogs.sendSms(act, e.phone,
+                        EnquiryDialogs.openWhatsApp(act, e.phone,
                                 "Hello " + e.name + ", re: " + e.model + ".");
                     }
                 }), actMargin(act));
