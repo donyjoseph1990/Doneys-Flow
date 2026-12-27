@@ -82,26 +82,32 @@ public class EnquiryDialogs {
             toast(act, "No valid phone number saved");
             return;
         }
-        String url = "https://wa.me/" + digits;
+        String encBody = "";
         if (body != null && !body.trim().isEmpty()) {
             try {
-                url += "?text=" + java.net.URLEncoder.encode(
+                encBody = java.net.URLEncoder.encode(
                         body.trim(), "UTF-8").replace("+", "%20");
             } catch (Exception ignored) {
             }
         }
-        Uri uri = Uri.parse(url);
-        String[] pkgs = {"com.whatsapp", "com.whatsapp.w4b", null};
-        for (int i = 0; i < pkgs.length; i++) {
+        String q = encBody.isEmpty() ? "" : "&text=" + encBody;
+        String[] urls = {
+                "whatsapp://send?phone=" + digits + q,
+                "https://api.whatsapp.com/send?phone=" + digits + q,
+                "https://wa.me/" + digits
+                        + (encBody.isEmpty() ? "" : "?text=" + encBody)
+        };
+        for (int i = 0; i < urls.length; i++) {
             try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-                if (pkgs[i] != null) intent.setPackage(pkgs[i]);
+                Intent intent = new Intent(
+                        Intent.ACTION_VIEW, Uri.parse(urls[i]));
+                intent.setPackage("com.whatsapp.w4b");
                 act.startActivity(intent);
                 return;
             } catch (ActivityNotFoundException ignored) {
             }
         }
-        toast(act, "WhatsApp not installed");
+        toast(act, "WhatsApp Business not installed");
     }
 
     public static void confirmDelete(final Activity act, final EnquiryStore store,
