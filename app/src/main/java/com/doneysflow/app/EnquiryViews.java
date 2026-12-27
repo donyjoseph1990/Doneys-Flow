@@ -21,9 +21,9 @@ import java.util.List;
 public class EnquiryViews {
     private static int lastChipScrollX = 0;
     public static final String[] FILTERS = {
-            "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
+            "All", "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
             "Hot", "F2F Yes", "F2F Pending", "TD Yes", "TD Pending",
-            "Exchange", "Warm", "Cold", "Booked", "Delivered", "Lost", "All"
+            "Exchange", "Warm", "Cold", "Booked", "Delivered", "Lost"
     };
 
     public interface FilterListener {
@@ -287,7 +287,7 @@ public class EnquiryViews {
         TextView bStatus = badge(act, e.status, sc[0], sc[1]);
         LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bsLp.leftMargin = UiKit.dp(act, 8);
+        bsLp.leftMargin = 0;
         bsLp.bottomMargin = UiKit.dp(act, 4);
         badges.addView(bStatus, bsLp);
 
@@ -296,7 +296,10 @@ public class EnquiryViews {
                 : "upcoming".equals(dk) ? "Upcoming"
                 : "closed".equals(dk) ? "Closed" : "No Date";
         int[] dc = dueColors(p, dk);
-        badges.addView(badge(act, dueTxt, dc[0], dc[1]));
+        badges.addView(badge(act, dueTxt, dc[0], dc[1]),
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
         
         TextView favBtn = new TextView(act);
         favBtn.setText(e.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D");
@@ -310,7 +313,11 @@ public class EnquiryViews {
             }
         });
         top.addView(favBtn);
-        top.addView(badges);
+        LinearLayout.LayoutParams bgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        bgLp.leftMargin = UiKit.dp(act, 6);
+        top.addView(badges, bgLp);
         card.addView(top);
 
         LinearLayout dRow = new LinearLayout(act);
@@ -456,8 +463,9 @@ public class EnquiryViews {
         tv.setText(label);
         tv.setTextColor(onAccentColor(p.accent));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        tv.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 8), UiKit.dp(act, 14), UiKit.dp(act, 8));
+        tv.setSingleLine(true);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(UiKit.dp(act, 15), UiKit.dp(act, 8), UiKit.dp(act, 15), UiKit.dp(act, 8));
         tv.setBackground(UiKit.roundedRect(p.accent, 0, 0, UiKit.dp(act, 999)));
         tv.setOnClickListener(click);
         return tv;
@@ -468,8 +476,9 @@ public class EnquiryViews {
         tv.setText(label);
         tv.setTextColor(p.text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setSingleLine(true);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tv.setPadding(UiKit.dp(act, 13), UiKit.dp(act, 8), UiKit.dp(act, 13), UiKit.dp(act, 8));
+        tv.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 8), UiKit.dp(act, 14), UiKit.dp(act, 8));
         tv.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 999)));
         tv.setOnClickListener(click);
         return tv;
@@ -505,7 +514,8 @@ public class EnquiryViews {
         tv.setText(label);
         tv.setTextColor(fg);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setSingleLine(true);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 3), UiKit.dp(act, 9), UiKit.dp(act, 3));
         tv.setBackground(UiKit.roundedRect(bg, 0, 0, UiKit.dp(act, 999)));
         return tv;

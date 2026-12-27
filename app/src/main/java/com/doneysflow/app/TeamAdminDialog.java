@@ -51,8 +51,9 @@ public class TeamAdminDialog {
         return o;
     }
     private static final String[] ENQ_FILTERS = {
-            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Exchange", "Today", "Overdue",
-            "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost", "TD Yes", "F2F Yes"
+            "All", "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
+            "Hot", "F2F Yes", "F2F Pending", "TD Yes", "TD Pending",
+            "Exchange", "Warm", "Cold", "Booked", "Delivered", "Lost"
     };
     private static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite"};
 
@@ -60,6 +61,7 @@ public class TeamAdminDialog {
         String tab = "members", ownerFilter = "ALL", enqFilter = "All", enqSort = "updated_desc", custFilter = "All", error = "";
         TeamAdminSync.TeamSnapshot snap = new TeamAdminSync.TeamSnapshot();
         boolean loading = false;
+        int enqChipScrollX = 0;
     }
 
     public static void attachDashboardBanner(final Activity act, final UserDb db,
@@ -364,12 +366,16 @@ public class TeamAdminDialog {
         fScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout fRow = new LinearLayout(act);
         fRow.setOrientation(LinearLayout.HORIZONTAL);
+        final boolean[] scrollReady = {false};
         TextView selF = null;
         for (int i = 0; i < ENQ_FILTERS.length; i++) {
             final String f = ENQ_FILTERS[i];
             boolean sel = f.equals(st.enqFilter);
             View.OnClickListener click = new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (scrollReady[0] || fScroll.getScrollX() > 0) {
+                        st.enqChipScrollX = fScroll.getScrollX();
+                    }
                     st.enqFilter = f; render.run();
                 }
             };
@@ -384,16 +390,26 @@ public class TeamAdminDialog {
         }
         fScroll.addView(fRow);
         content.addView(fScroll, UiKit.fullWidthLp(act, 10));
-        if (selF != null) {
-            final TextView targetF = selF;
-            fScroll.post(new Runnable() {
-                @Override public void run() {
-                    int x = targetF.getLeft()
-                            - (fScroll.getWidth() - targetF.getWidth()) / 2;
-                    fScroll.scrollTo(Math.max(0, x), 0);
+        fScroll.getViewTreeObserver().addOnScrollChangedListener(
+                new android.view.ViewTreeObserver.OnScrollChangedListener() {
+            @Override public void onScrollChanged() {
+                if (scrollReady[0]) st.enqChipScrollX = fScroll.getScrollX();
+            }
+        });
+        final TextView targetF = selF;
+        fScroll.post(new Runnable() {
+            @Override public void run() {
+                int x = st.enqChipScrollX;
+                if (targetF != null) {
+                    int w = fScroll.getWidth();
+                    if (w > 0 && (targetF.getLeft() < x || targetF.getRight() > x + w)) {
+                        x = targetF.getLeft() - (w - targetF.getWidth()) / 2;
+                    }
                 }
-            });
-        }
+                fScroll.scrollTo(Math.max(0, x), 0);
+                scrollReady[0] = true;
+            }
+        });
 
         List<TeamAdminSync.TeamEnquiry> shown = new ArrayList<TeamAdminSync.TeamEnquiry>();
         for (int i = 0; i < st.snap.enquiries.size(); i++) {
@@ -597,15 +613,22 @@ public class TeamAdminDialog {
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        bLp.leftMargin = UiKit.dp(act, 4);
+        bLp.leftMargin = 0;
         bLp.bottomMargin = UiKit.dp(act, 4);
         bd.addView(badge(act, e.status, sc[0], sc[1]), bLp);
         String dt = "overdue".equals(dk) ? "Overdue" : "today".equals(dk)
                 ? "Today" : "upcoming".equals(dk) ? "Upcoming"
                 : "closed".equals(dk) ? "Closed" : "No Date";
         int[] dc = dueColors(p, dk);
-        bd.addView(badge(act, dt, dc[0], dc[1]));
-        top.addView(bd);
+        bd.addView(badge(act, dt, dc[0], dc[1]),
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams bdWrap = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        bdWrap.leftMargin = UiKit.dp(act, 6);
+        top.addView(bd, bdWrap);
         card.addView(top);
         addEnqCardBody(act, p, card, e, reload, onChanged);
         return card;
@@ -1366,7 +1389,8 @@ public class TeamAdminDialog {
         TextView tv = new TextView(act);
         tv.setText(label); tv.setTextColor(fg);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setSingleLine(true);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 3),
                 UiKit.dp(act, 9), UiKit.dp(act, 3));
         tv.setBackground(UiKit.roundedRect(bg, 0, 0, UiKit.dp(act, 999)));
