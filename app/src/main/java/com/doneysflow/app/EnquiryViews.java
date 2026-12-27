@@ -19,10 +19,11 @@ import java.util.Comparator;
 import java.util.List;
 
 public class EnquiryViews {
+    private static int lastChipScrollX = 0;
     public static final String[] FILTERS = {
-            "All", "\u2764\uFE0F Favorite", "Due & Overdue", "Exchange", "Today", "Overdue",
-            "Hot", "Warm", "Cold", "Booked", "Delivered", "Lost",
-            "TD Yes", "TD Pending", "F2F Yes", "F2F Pending"
+            "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
+            "Hot", "F2F Yes", "F2F Pending", "TD Yes", "TD Pending",
+            "Exchange", "Warm", "Cold", "Booked", "Delivered", "Lost", "All"
     };
 
     public interface FilterListener {
@@ -129,19 +130,24 @@ public class EnquiryViews {
         actionRow.addView(btnSort);
         body.addView(actionRow, UiKit.fullWidthLp(act, 12));
 
-        HorizontalScrollView hsv = new HorizontalScrollView(act);
+        final HorizontalScrollView hsv = new HorizontalScrollView(act);
         hsv.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = new LinearLayout(act);
         chips.setOrientation(LinearLayout.HORIZONTAL);
+        final boolean[] scrollReady = {false};
+        TextView selChip = null;
         for (final String f : FILTERS) {
             boolean sel = f.equals(activeFilter);
             View.OnClickListener click = new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
+                @Override public void onClick(View v) {
+                    if (scrollReady[0] || hsv.getScrollX() > 0) {
+                        lastChipScrollX = hsv.getScrollX();
+                    }
                     fl.onFilterChanged(f);
                 }
             };
             TextView chip = sel ? filledChip(act, p, f, click) : outlinedChip(act, p, f, click);
+            if (sel) selChip = chip;
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cLp.rightMargin = UiKit.dp(act, 7);
@@ -149,6 +155,26 @@ public class EnquiryViews {
         }
         hsv.addView(chips);
         body.addView(hsv, UiKit.fullWidthLp(act, 14));
+        hsv.getViewTreeObserver().addOnScrollChangedListener(
+                new android.view.ViewTreeObserver.OnScrollChangedListener() {
+            @Override public void onScrollChanged() {
+                if (scrollReady[0]) lastChipScrollX = hsv.getScrollX();
+            }
+        });
+        final TextView targetChip = selChip;
+        hsv.post(new Runnable() {
+            @Override public void run() {
+                int x = lastChipScrollX;
+                if (targetChip != null) {
+                    int w = hsv.getWidth();
+                    if (w > 0 && (targetChip.getLeft() < x || targetChip.getRight() > x + w)) {
+                        x = targetChip.getLeft() - (w - targetChip.getWidth()) / 2;
+                    }
+                }
+                hsv.scrollTo(Math.max(0, x), 0);
+                scrollReady[0] = true;
+            }
+        });
 
         List<Enquiry> all = store.getAll();
         List<Enquiry> shown = new ArrayList<>();
@@ -305,7 +331,8 @@ public class EnquiryViews {
                 e.remark.isEmpty() ? "No remark added yet." : e.remark), UiKit.fullWidthLp(act, 8));
         if (e.hasExchange) {
             String exS = ExchangeHelper.formatSummary(
-                    e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue);
+                    e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue,
+                    e.exchangeOwnership, e.exchangeRemark);
             card.addView(ExchangeHelper.buildInfoBox(act, p, exS),
                     UiKit.fullWidthLp(act, 8));
         }

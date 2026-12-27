@@ -335,12 +335,15 @@ public class EnquiryDialogs {
         form.addView(favToggle, favLp);
 
         final boolean[] exRef = {isEdit && existing.hasExchange};
-        final EditText[] exF = new EditText[4];
-        ExchangeHelper.attachForm(act, p, form, exRef, exF,
+        final EditText[] exF = new EditText[5];
+        final String[] exOwnRef = {isEdit ? existing.exchangeOwnership : ""};
+        ExchangeHelper.attachForm(act, p, form, exRef, exF, exOwnRef,
                 isEdit ? existing.exchangeModel : "",
                 isEdit ? existing.exchangeYear : "",
                 isEdit ? existing.exchangeKm : "",
-                isEdit ? existing.exchangeValue : "");
+                isEdit ? existing.exchangeValue : "",
+                isEdit ? existing.exchangeOwnership : "",
+                isEdit ? existing.exchangeRemark : "");
 
         addField(act, form, "City", etCity);
 
@@ -415,6 +418,8 @@ public class EnquiryDialogs {
                         e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : "";
                         e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : "";
                         e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : "";
+                        e.exchangeOwnership = exRef[0] ? exOwnRef[0] : "";
+                        e.exchangeRemark = exRef[0] ? exF[4].getText().toString().trim() : "";
 
                         if (isEdit) {
                             store.update(e);

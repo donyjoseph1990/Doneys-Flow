@@ -192,7 +192,7 @@ public class CloudSync {
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, "
-                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value FROM enquiries", null);
+                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark FROM enquiries", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
@@ -853,7 +853,7 @@ public class CloudSync {
     private static void putExJson(JSONObject o, Cursor c) throws Exception {
         int ih = c.getColumnIndex("has_exchange");
         o.put("has_exchange", ih >= 0 ? c.getInt(ih) : 0);
-        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value"};
+        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value", "exchange_ownership", "exchange_remark"};
         for (int i = 0; i < ks.length; i++) {
             int ix = c.getColumnIndex(ks[i]);
             o.put(ks[i], ix >= 0 ? safe(c.getString(ix)) : "");
@@ -866,5 +866,7 @@ public class CloudSync {
         cv.put("exchange_year", safe(r.optString("exchange_year", "")));
         cv.put("exchange_km", safe(r.optString("exchange_km", "")));
         cv.put("exchange_value", safe(r.optString("exchange_value", "")));
+        cv.put("exchange_ownership", safe(r.optString("exchange_ownership", "")));
+        cv.put("exchange_remark", safe(r.optString("exchange_remark", "")));
     }
 }

@@ -22,6 +22,8 @@ public class Enquiry {
     public String exchangeYear = "";
     public String exchangeKm = "";
     public String exchangeValue = "";
+    public String exchangeOwnership = "";
+    public String exchangeRemark = "";
     public String createdAt = "";
 
     public static class FollowUpLog {

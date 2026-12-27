@@ -635,7 +635,8 @@ public class TeamAdminDialog {
                 UiKit.fullWidthLp(act, 8));
         if (e.hasExchange) {
             String exS = ExchangeHelper.formatSummary(
-                    e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue);
+                    e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue,
+                    e.exchangeOwnership, e.exchangeRemark);
             card.addView(ExchangeHelper.buildInfoBox(act, p, exS),
                     UiKit.fullWidthLp(act, 8));
         }
@@ -870,9 +871,11 @@ public class TeamAdminDialog {
         fLp.topMargin = UiKit.dp(act, 8);
         form.addView(buildFavToggle(act, p, fav, "Favorite (Yes)"), fLp);
         final boolean[] exRef = {e.hasExchange};
-        final EditText[] exF = new EditText[4];
-        ExchangeHelper.attachForm(act, p, form, exRef, exF,
-                e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue);
+        final EditText[] exF = new EditText[5];
+        final String[] exOwnRef = {e.exchangeOwnership};
+        ExchangeHelper.attachForm(act, p, form, exRef, exF, exOwnRef,
+                e.exchangeModel, e.exchangeYear, e.exchangeKm, e.exchangeValue,
+                e.exchangeOwnership, e.exchangeRemark);
         addField(act, form, "City", etCt);
         addField(act, form, "Source", spSrc);
         addField(act, form, "Purchase Type", spFin);
@@ -908,7 +911,7 @@ public class TeamAdminDialog {
                                 spFin.getSelectedItemPosition()];
                         e.budget = etBg.getText().toString().trim();
                         e.testDrive = td[0]; e.homeMeet = f2[0];
-                        e.favorite = fav[0]; e.hasExchange = exRef[0]; e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : ""; e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : ""; e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : ""; e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : "";
+                        e.favorite = fav[0]; e.hasExchange = exRef[0]; e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : ""; e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : ""; e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : ""; e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : ""; e.exchangeOwnership = exRef[0] ? exOwnRef[0] : ""; e.exchangeRemark = exRef[0] ? exF[4].getText().toString().trim() : "";
                         TeamAdminSync.updateEnquiryAsync(e, false,
                                 new TeamAdminSync.OpCallback() {
                             @Override public void onResult(
