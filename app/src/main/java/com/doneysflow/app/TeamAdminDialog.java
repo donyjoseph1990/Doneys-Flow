@@ -61,6 +61,8 @@ public class TeamAdminDialog {
         String tab = "members", ownerFilter = "ALL", enqFilter = "All", enqSort = "updated_desc", custFilter = "All", error = "";
         TeamAdminSync.TeamSnapshot snap = new TeamAdminSync.TeamSnapshot();
         boolean loading = false;
+        boolean viewerIsSuper = false;
+        UserDb dbRef = null;
         int enqChipScrollX = 0;
     }
 
@@ -97,7 +99,7 @@ public class TeamAdminDialog {
         info.addView(tvTitle);
 
         TextView tvSub = new TextView(act);
-        tvSub.setText("View, Edit & Delete team leads \u2022 Manage Admins");
+        tvSub.setText((TeamAdminSync.isSuperAdmin(act, db) ? "View, Edit & Delete" : "View & Edit") + " team leads \u2022 Manage Admins");
         tvSub.setTextColor(p.text); tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         info.addView(tvSub);
         card.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -122,6 +124,8 @@ public class TeamAdminDialog {
         final String myKey = UserDb.computeOwnerKey(db.getSessionPhone(), db.getSessionEmail());
         final String myName = db.getSessionName();
         final boolean viewerIsSuper = TeamAdminSync.isSuperAdmin(act, db);
+        st.viewerIsSuper = viewerIsSuper;
+        st.dbRef = db;
         final Dialog dlg = new Dialog(act, p.isLight
                 ? android.R.style.Theme_DeviceDefault_Light_NoActionBar
                 : android.R.style.Theme_DeviceDefault_NoActionBar);
@@ -810,38 +814,42 @@ public class TeamAdminDialog {
                         showEditEnquiryDialog(act, p, e, reload, onChanged);
                     }
                 }), actMargin(act));
-        int eBg = Color.argb(p.isLight ? 30 : 48,
-                Color.red(p.err), Color.green(p.err), Color.blue(p.err));
-        acts.addView(actionBtn(act, "Delete", eBg, p.err, 0,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        new AlertDialog.Builder(act,
-                                EnquiryDialogs.dialogTheme(p))
-                                .setTitle("Delete Enquiry?")
-                                .setMessage("Remove " + e.name + "?")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete",
-                                        new DialogInterface.OnClickListener() {
-                                    @Override public void onClick(
-                                            DialogInterface d, int w) {
-                                        TeamAdminSync.updateEnquiryAsync(e,
-                                                true,
-                                                new TeamAdminSync.OpCallback() {
-                                            @Override public void onResult(
-                                                    boolean ok, String err) {
-                                                toast(act, ok ? "Deleted"
-                                                        : "Failed: " + err);
-                                                if (ok) {
-                                                    reload.run();
-                                                    if (onChanged != null)
-                                                        onChanged.run();
+        final boolean canDel = st.viewerIsSuper
+                || (myKey != null && !myKey.isEmpty() && myKey.equals(e.ownerKey));
+        if (canDel) {
+            int eBg = Color.argb(p.isLight ? 30 : 48,
+                    Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+            acts.addView(actionBtn(act, "Delete", eBg, p.err, 0,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            new AlertDialog.Builder(act,
+                                    EnquiryDialogs.dialogTheme(p))
+                                    .setTitle("Delete Enquiry?")
+                                    .setMessage("Remove " + e.name + "?")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Delete",
+                                            new DialogInterface.OnClickListener() {
+                                        @Override public void onClick(
+                                                DialogInterface d, int w) {
+                                            TeamAdminSync.deleteEnquiryAsync(
+                                                    act, st.dbRef, e,
+                                                    new TeamAdminSync.OpCallback() {
+                                                @Override public void onResult(
+                                                        boolean ok, String err) {
+                                                    toast(act, ok ? "Deleted"
+                                                            : "Failed: " + err);
+                                                    if (ok) {
+                                                        reload.run();
+                                                        if (onChanged != null)
+                                                            onChanged.run();
+                                                    }
                                                 }
-                                            }
-                                        });
-                                    }
-                                }).show();
-                    }
-                }));
+                                            });
+                                        }
+                                    }).show();
+                        }
+                    }));
+        }
         hs.addView(acts);
         card.addView(hs);
     }

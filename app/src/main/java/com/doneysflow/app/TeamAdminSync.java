@@ -293,6 +293,71 @@ public class TeamAdminSync {
     }
 
     public static void updateEnquiryAsync(final TeamEnquiry e, final boolean deleted, final OpCallback cb) {
+        if (deleted) {
+            postMain(new Runnable() {
+                @Override public void run() {
+                    if (cb != null) cb.onResult(false, "Only Super Admin can delete other users' enquiries");
+                }
+            });
+            return;
+        }
+        updateEnquiryInternalAsync(e, false, cb);
+    }
+
+    public static void deleteEnquiryAsync(
+            final Context ctx, final UserDb db,
+            final TeamEnquiry e, final OpCallback cb) {
+        if (ctx == null || db == null || e == null) {
+            postMain(new Runnable() {
+                @Override public void run() {
+                    if (cb != null) cb.onResult(false, "Invalid request");
+                }
+            });
+            return;
+        }
+        final String myEmail = safe(db.getSessionEmail());
+        final String myPhone = safe(db.getSessionPhone());
+        final String myKey = UserDb.computeOwnerKey(myPhone, myEmail);
+        final boolean isOwn = !myKey.isEmpty() && myKey.equals(safe(e.ownerKey));
+        if (isOwn) {
+            updateEnquiryInternalAsync(e, true, cb);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                boolean allowed;
+                try {
+                    List<AdminEntry> admins = fetchAdminsRaw();
+                    allowed = matchesSuper(myEmail, myPhone, admins);
+                } catch (final Exception ex) {
+                    postMain(new Runnable() {
+                        @Override public void run() {
+                            if (cb != null) cb.onResult(false, "Verify failed: " + safe(ex.getMessage()));
+                        }
+                    });
+                    return;
+                }
+                if (!allowed) {
+                    postMain(new Runnable() {
+                        @Override public void run() {
+                            if (cb != null) cb.onResult(false, "Only Super Admin can delete other users' enquiries");
+                        }
+                    });
+                    return;
+                }
+                try {
+                    JSONObject o = enqJson(e, System.currentTimeMillis(), true);
+                    JSONArray arr = new JSONArray(); arr.put(o);
+                    httpUpsert("df_enquiries", "sync_uid", arr);
+                    postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(true, ""); } });
+                } catch (final Exception ex) {
+                    postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(false, safe(ex.getMessage())); } });
+                }
+            }
+        }).start();
+    }
+
+    private static void updateEnquiryInternalAsync(final TeamEnquiry e, final boolean deleted, final OpCallback cb) {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
