@@ -19,6 +19,8 @@ import java.util.Comparator;
 import java.util.List;
 
 public class EnquiryViews {
+    private static boolean enqSearchOpen = false;
+    private static String enqSearchQuery = "";
     private static int lastChipScrollX = 0;
     public static final String[] FILTERS = {
             "All", "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
@@ -176,59 +178,112 @@ public class EnquiryViews {
             }
         });
 
-        List<Enquiry> all = store.getAll();
-        List<Enquiry> shown = new ArrayList<>();
-        for (Enquiry e : all) {
-            if (matchesFilter(e, activeFilter)) {
-                shown.add(e);
-            }
-        }
-        sortList(shown, activeSort);
+        final List<Enquiry> all = store.getAll();
 
-        TextView tvCount = new TextView(act);
-        tvCount.setText("Showing " + shown.size() + " of " + all.size() + " enquiries");
+        LinearLayout cntRow = new LinearLayout(act);
+        cntRow.setOrientation(LinearLayout.HORIZONTAL);
+        cntRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final TextView tvCount = new TextView(act);
         tvCount.setTextColor(p.muted);
         tvCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        body.addView(tvCount, UiKit.fullWidthLp(act, 10));
+        cntRow.addView(tvCount, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (shown.isEmpty()) {
-            LinearLayout empty = new LinearLayout(act);
-            empty.setOrientation(LinearLayout.VERTICAL);
-            empty.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 20), UiKit.dp(act, 18), UiKit.dp(act, 20));
-            empty.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 16)));
+        final TextView btnSearch = new TextView(act);
+        btnSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        btnSearch.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnSearch.setPadding(UiKit.dp(act, 13), UiKit.dp(act, 6),
+                UiKit.dp(act, 13), UiKit.dp(act, 6));
+        styleEnqSearchBtn(act, p, btnSearch, enqSearchOpen);
+        cntRow.addView(btnSearch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        body.addView(cntRow, UiKit.fullWidthLp(act, 10));
 
-            TextView et1 = new TextView(act);
-            et1.setText(all.isEmpty() ? "No enquiries yet" : "No matches for \"" + activeFilter + "\"");
-            et1.setTextColor(p.text);
-            et1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-            et1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            empty.addView(et1);
+        final LinearLayout searchPanel = new LinearLayout(act);
+        searchPanel.setOrientation(LinearLayout.HORIZONTAL);
+        searchPanel.setGravity(Gravity.CENTER_VERTICAL);
+        searchPanel.setVisibility(enqSearchOpen ? View.VISIBLE : View.GONE);
 
-            TextView et2 = new TextView(act);
-            et2.setText(all.isEmpty()
-                    ? "Tap + Enquiry to add your first showroom lead."
-                    : "Tap All or add a new enquiry to view more records.");
-            et2.setTextColor(p.subtext);
-            et2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            LinearLayout.LayoutParams dLp = UiKit.fullWidthLp(act, 14);
-            dLp.topMargin = UiKit.dp(act, 4);
-            empty.addView(et2, dLp);
-
-            Button cta = UiKit.primaryButton(act, "+ New Enquiry");
-            cta.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, onChanged);
-                }
-            });
-            empty.addView(cta, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 46)));
-            body.addView(empty);
-        } else {
-            for (Enquiry e : shown) {
-                body.addView(buildEnquiryCard(act, store, catalog, e, onChanged), UiKit.fullWidthLp(act, 12));
-            }
+        final android.widget.EditText etSearch = UiKit.input(
+                act, "Enter phone number...",
+                android.text.InputType.TYPE_CLASS_PHONE);
+        etSearch.setSingleLine(true);
+        if (!enqSearchQuery.isEmpty()) {
+            etSearch.setText(enqSearchQuery);
+            etSearch.setSelection(enqSearchQuery.length());
         }
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        etLp.rightMargin = UiKit.dp(act, 6);
+        searchPanel.addView(etSearch, etLp);
+
+        TextView btnClear = new TextView(act);
+        btnClear.setText("Clear");
+        btnClear.setTextColor(p.subtext);
+        btnClear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        btnClear.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnClear.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 11),
+                UiKit.dp(act, 12), UiKit.dp(act, 11));
+        btnClear.setBackground(UiKit.roundedRect(p.card, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        searchPanel.addView(btnClear, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        body.addView(searchPanel, UiKit.fullWidthLp(act, 10));
+
+        final LinearLayout cardsBox = new LinearLayout(act);
+        cardsBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(cardsBox, UiKit.fullWidthLp(act, 0));
+
+        renderEnqCards(act, p, store, catalog, all, activeFilter, activeSort,
+                enqSearchQuery, tvCount, cardsBox, onChanged);
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int st, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                enqSearchQuery = s == null ? "" : s.toString();
+                renderEnqCards(act, p, store, catalog, all, activeFilter,
+                        activeSort, enqSearchQuery, tvCount, cardsBox, onChanged);
+            }
+        });
+
+        btnClear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                etSearch.setText("");
+            }
+        });
+
+        btnSearch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                enqSearchOpen = !enqSearchOpen;
+                styleEnqSearchBtn(act, p, btnSearch, enqSearchOpen);
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager)
+                        act.getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (enqSearchOpen) {
+                    searchPanel.setVisibility(View.VISIBLE);
+                    etSearch.requestFocus();
+                    if (imm != null) {
+                        imm.showSoftInput(etSearch,
+                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    }
+                } else {
+                    if (imm != null && v.getWindowToken() != null) {
+                        imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                    }
+                    searchPanel.setVisibility(View.GONE);
+                    enqSearchQuery = "";
+                    etSearch.setText("");
+                }
+            }
+        });
+
         return body;
     }
 
@@ -595,5 +650,105 @@ public class EnquiryViews {
             return new int[]{Color.argb(alpha, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)), p.accent};
         }
         return new int[]{p.inputBg, p.subtext};
+    }
+
+    private static String eSafe(String x) {
+        return x == null ? "" : x.trim();
+    }
+
+    private static void styleEnqSearchBtn(
+            Activity act, ThemeEngine.Palette p, TextView btn, boolean open) {
+        btn.setText(open ? "\u2715 Search" : "Search");
+        btn.setTextColor(open ? onAccentColor(p.accent) : p.text);
+        btn.setBackground(UiKit.roundedRect(
+                open ? p.accent : p.card,
+                open ? 0 : p.border,
+                open ? 0 : UiKit.dp(act, 1),
+                UiKit.dp(act, 999)));
+    }
+
+    private static boolean matchesEnqSearch(Enquiry e, String rawQ) {
+        String q = eSafe(rawQ);
+        if (q.isEmpty()) return true;
+        String qDigits = q.replaceAll("[^0-9]", "");
+        String pDigits = e.phone == null ? "" : e.phone.replaceAll("[^0-9]", "");
+        if (!qDigits.isEmpty()) {
+            if (pDigits.contains(qDigits)) return true;
+            String qCore = qDigits;
+            while (qCore.length() > 10 && qCore.startsWith("0"))
+                qCore = qCore.substring(1);
+            if (qCore.length() == 12 && qCore.startsWith("91"))
+                qCore = qCore.substring(2);
+            if (!qCore.isEmpty() && pDigits.contains(qCore)) return true;
+        }
+        String ql = q.toLowerCase(java.util.Locale.US);
+        return eSafe(e.name).toLowerCase(java.util.Locale.US).contains(ql)
+                || eSafe(e.code).toLowerCase(java.util.Locale.US).contains(ql);
+    }
+
+    private static void renderEnqCards(
+            final Activity act, final ThemeEngine.Palette p,
+            final EnquiryStore store, final CatalogStore catalog,
+            final List<Enquiry> all, final String activeFilter,
+            final String activeSort, final String rawQ,
+            final TextView tvCount, final LinearLayout cardsBox,
+            final Runnable onChanged) {
+        String q = eSafe(rawQ);
+        List<Enquiry> shown = new ArrayList<Enquiry>();
+        for (int i = 0; i < all.size(); i++) {
+            Enquiry e = all.get(i);
+            if (q.isEmpty()) {
+                if (matchesFilter(e, activeFilter)) shown.add(e);
+            } else {
+                if (matchesEnqSearch(e, q)) shown.add(e);
+            }
+        }
+        sortList(shown, activeSort);
+        tvCount.setText((q.isEmpty() ? "Showing " : "Found ")
+                + shown.size() + " of " + all.size() + " enquiries");
+        cardsBox.removeAllViews();
+        if (shown.isEmpty()) {
+            LinearLayout empty = new LinearLayout(act);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 20),
+                    UiKit.dp(act, 18), UiKit.dp(act, 20));
+            empty.setBackground(UiKit.roundedRect(p.card, p.border,
+                    UiKit.dp(act, 1), UiKit.dp(act, 16)));
+            TextView et1 = new TextView(act);
+            et1.setText(all.isEmpty() ? "No enquiries yet"
+                    : !q.isEmpty() ? "No matching customer"
+                    : "No matches for \"" + activeFilter + "\"");
+            et1.setTextColor(p.text);
+            et1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            et1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            empty.addView(et1);
+            TextView et2 = new TextView(act);
+            et2.setText(all.isEmpty()
+                    ? "Tap + Enquiry to add your first showroom lead."
+                    : !q.isEmpty()
+                    ? "No enquiry found for \"" + q + "\". Check the phone number or tap Clear."
+                    : "Tap All or add a new enquiry to view more records.");
+            et2.setTextColor(p.subtext);
+            et2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            LinearLayout.LayoutParams dLp = UiKit.fullWidthLp(act, 14);
+            dLp.topMargin = UiKit.dp(act, 4);
+            empty.addView(et2, dLp);
+            if (q.isEmpty()) {
+                Button cta = UiKit.primaryButton(act, "+ New Enquiry");
+                cta.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, onChanged);
+                    }
+                });
+                empty.addView(cta, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 46)));
+            }
+            cardsBox.addView(empty);
+        } else {
+            for (int i = 0; i < shown.size(); i++) {
+                final Enquiry e = shown.get(i);
+                cardsBox.addView(buildEnquiryCard(act, store, catalog, e, onChanged), UiKit.fullWidthLp(act, 12));
+            }
+        }
     }
 }

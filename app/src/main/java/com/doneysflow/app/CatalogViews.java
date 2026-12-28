@@ -26,6 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CatalogViews {
+    private static boolean vehSearchOpen = false;
+    private static String vehSearchMode = "All";
+    private static String vehSearchQuery = "";
+
     public static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite", "With Enquiries", "No Enquiries"};
     public static final String[] VEH_FILTERS = {"All", "In Stock", "TD Ready", "Petrol", "Diesel", "EV / Hybrid", "CNG"};
     public static final String[] FUEL_LIST = {"Petrol", "Diesel", "CNG", "EV", "Hybrid"};
@@ -408,41 +412,156 @@ public class CatalogViews {
         hsv.addView(chips);
         body.addView(hsv, UiKit.fullWidthLp(act, 14));
 
-        List<CatalogStore.Vehicle> all = catalog.getVehicles();
-        List<CatalogStore.Vehicle> shown = new ArrayList<>();
-        for (CatalogStore.Vehicle v : all) {
-            if (matchesVehicleFilter(v, activeFilter)) shown.add(v);
-        }
+        final List<CatalogStore.Vehicle> all = catalog.getVehicles();
 
-        TextView tvCnt = new TextView(act);
-        tvCnt.setText("Showing " + shown.size() + " of " + all.size() + " vehicles");
+        LinearLayout cntRow = new LinearLayout(act);
+        cntRow.setOrientation(LinearLayout.HORIZONTAL);
+        cntRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final TextView tvCnt = new TextView(act);
         tvCnt.setTextColor(p.muted);
         tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        body.addView(tvCnt, UiKit.fullWidthLp(act, 10));
+        cntRow.addView(tvCnt, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (shown.isEmpty()) {
-            body.addView(emptyCard(act, p,
-                    all.isEmpty() ? "No vehicles added yet" : "No matches for \"" + activeFilter + "\"",
-                    all.isEmpty()
-                            ? "Tap + Add Vehicle to pick Skoda models & variants from the dropdown (or add your own brands/models)."
-                            : "Tap All or add a new vehicle model.",
-                    "+ Add Vehicle",
-                    new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            showVehicleDialog(act, catalog, null, new VehicleSavedCb() {
-                                @Override
-                                public void onSaved(String displayLabel) {
-                                    if (onChanged != null) onChanged.run();
-                                }
-                            });
-                        }
-                    }));
-        } else {
-            for (CatalogStore.Vehicle v : shown) {
-                body.addView(buildVehicleCard(act, catalog, v, onChanged), UiKit.fullWidthLp(act, 12));
-            }
+        final TextView btnSearch = new TextView(act);
+        btnSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        btnSearch.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnSearch.setPadding(UiKit.dp(act, 13), UiKit.dp(act, 6),
+                UiKit.dp(act, 13), UiKit.dp(act, 6));
+        styleVehSearchBtn(act, p, btnSearch, vehSearchOpen);
+        cntRow.addView(btnSearch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        body.addView(cntRow, UiKit.fullWidthLp(act, 10));
+
+        final LinearLayout searchPanel = new LinearLayout(act);
+        searchPanel.setOrientation(LinearLayout.VERTICAL);
+        searchPanel.setVisibility(vehSearchOpen ? View.VISIBLE : View.GONE);
+
+        LinearLayout modeRow = new LinearLayout(act);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        final String[] modes = {"All", "Model", "Variant"};
+        final TextView[] modeBtns = new TextView[modes.length];
+        for (int mi = 0; mi < modes.length; mi++) {
+            final String md = modes[mi];
+            final TextView mb = new TextView(act);
+            mb.setText(md);
+            mb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+            mb.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            mb.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 5),
+                    UiKit.dp(act, 12), UiKit.dp(act, 5));
+            styleVehModeChip(act, p, mb, md.equals(vehSearchMode));
+            LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            mLp.rightMargin = UiKit.dp(act, 6);
+            modeBtns[mi] = mb;
+            modeRow.addView(mb, mLp);
         }
+        searchPanel.addView(modeRow, UiKit.fullWidthLp(act, 8));
+
+        LinearLayout inRow = new LinearLayout(act);
+        inRow.setOrientation(LinearLayout.HORIZONTAL);
+        inRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final android.widget.EditText etSearch = UiKit.input(
+                act, vehSearchHint(vehSearchMode),
+                android.text.InputType.TYPE_CLASS_TEXT);
+        etSearch.setSingleLine(true);
+        if (!vehSearchQuery.isEmpty()) {
+            etSearch.setText(vehSearchQuery);
+            etSearch.setSelection(vehSearchQuery.length());
+        }
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        etLp.rightMargin = UiKit.dp(act, 6);
+        inRow.addView(etSearch, etLp);
+
+        TextView btnClear = new TextView(act);
+        btnClear.setText("Clear");
+        btnClear.setTextColor(p.subtext);
+        btnClear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        btnClear.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnClear.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 11),
+                UiKit.dp(act, 12), UiKit.dp(act, 11));
+        btnClear.setBackground(UiKit.roundedRect(p.card, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        inRow.addView(btnClear, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        searchPanel.addView(inRow, UiKit.fullWidthLp(act, 10));
+        body.addView(searchPanel, UiKit.fullWidthLp(act, 4));
+
+        final LinearLayout cardsBox = new LinearLayout(act);
+        cardsBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(cardsBox, UiKit.fullWidthLp(act, 0));
+
+        renderVehCards(act, p, catalog, all, activeFilter,
+                vehSearchMode, vehSearchQuery, tvCnt, cardsBox, onChanged);
+
+        for (int mi = 0; mi < modes.length; mi++) {
+            final String md = modes[mi];
+            modeBtns[mi].setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    vehSearchMode = md;
+                    for (int k = 0; k < modes.length; k++) {
+                        styleVehModeChip(act, p, modeBtns[k],
+                                modes[k].equals(vehSearchMode));
+                    }
+                    etSearch.setHint(vehSearchHint(vehSearchMode));
+                    renderVehCards(act, p, catalog, all, activeFilter,
+                            vehSearchMode, vehSearchQuery, tvCnt,
+                            cardsBox, onChanged);
+                }
+            });
+        }
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int st, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                vehSearchQuery = s == null ? "" : s.toString();
+                renderVehCards(act, p, catalog, all, activeFilter,
+                        vehSearchMode, vehSearchQuery, tvCnt,
+                        cardsBox, onChanged);
+            }
+        });
+
+        btnClear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                etSearch.setText("");
+            }
+        });
+
+        btnSearch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                vehSearchOpen = !vehSearchOpen;
+                styleVehSearchBtn(act, p, btnSearch, vehSearchOpen);
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager)
+                        act.getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (vehSearchOpen) {
+                    searchPanel.setVisibility(View.VISIBLE);
+                    etSearch.requestFocus();
+                    if (imm != null) {
+                        imm.showSoftInput(etSearch,
+                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    }
+                } else {
+                    if (imm != null && v.getWindowToken() != null) {
+                        imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                    }
+                    searchPanel.setVisibility(View.GONE);
+                    vehSearchQuery = "";
+                    etSearch.setText("");
+                }
+            }
+        });
+
         return body;
     }
 
@@ -1248,5 +1367,97 @@ public class CatalogViews {
             }
         });
         dlg.show();
+    }
+
+    private static String vSafe(String x) {
+        return x == null ? "" : x.trim();
+    }
+
+    private static String vehSearchHint(String mode) {
+        if ("Model".equals(mode)) return "Search by model (e.g. Kushaq)...";
+        if ("Variant".equals(mode)) return "Search by variant (e.g. DSG, Base)...";
+        return "Search brand, model or variant...";
+    }
+
+    private static void styleVehSearchBtn(
+            Activity act, ThemeEngine.Palette p, TextView btn, boolean open) {
+        btn.setText(open ? "\u2715 Search" : "Search");
+        btn.setTextColor(open ? EnquiryViews.onAccentColor(p.accent) : p.text);
+        btn.setBackground(UiKit.roundedRect(
+                open ? p.accent : p.card,
+                open ? 0 : p.border,
+                open ? 0 : UiKit.dp(act, 1),
+                UiKit.dp(act, 999)));
+    }
+
+    private static void styleVehModeChip(
+            Activity act, ThemeEngine.Palette p, TextView chip, boolean sel) {
+        chip.setTextColor(sel ? EnquiryViews.onAccentColor(p.accent) : p.text);
+        chip.setBackground(UiKit.roundedRect(
+                sel ? p.accent : p.card,
+                sel ? 0 : p.border,
+                sel ? 0 : UiKit.dp(act, 1),
+                UiKit.dp(act, 999)));
+    }
+
+    private static String vMatchTarget(CatalogStore.Vehicle v, String mode) {
+        if ("Model".equals(mode)) return (vSafe(v.brand) + " " + vSafe(v.model));
+        if ("Variant".equals(mode)) return vSafe(v.variant);
+        return vSafe(v.displayLabel()) + " " + vSafe(v.fuel) + " " + vSafe(v.notes);
+    }
+
+    private static boolean vMatchesSearch(
+            CatalogStore.Vehicle v, String mode, String rawQ) {
+        String q = vSafe(rawQ).toLowerCase(java.util.Locale.US);
+        if (q.isEmpty()) return true;
+        String hay = vMatchTarget(v, mode).toLowerCase(java.util.Locale.US);
+        String[] parts = q.split("\\s+");
+        for (int i = 0; i < parts.length; i++) {
+            if (!parts[i].isEmpty() && !hay.contains(parts[i])) return false;
+        }
+        return true;
+    }
+
+    private static void renderVehCards(
+            final Activity act, final ThemeEngine.Palette p,
+            final CatalogStore catalog, final List<CatalogStore.Vehicle> all,
+            final String activeFilter, final String mode, final String rawQ,
+            final TextView tvCnt, final LinearLayout cardsBox,
+            final Runnable onChanged) {
+        String q = vSafe(rawQ);
+        List<CatalogStore.Vehicle> shown = new ArrayList<CatalogStore.Vehicle>();
+        for (int i = 0; i < all.size(); i++) {
+            CatalogStore.Vehicle v = all.get(i);
+            if (!matchesVehicleFilter(v, activeFilter)) continue;
+            if (!vMatchesSearch(v, mode, q)) continue;
+            shown.add(v);
+        }
+        tvCnt.setText((q.isEmpty() ? "Showing " : "Found ")
+                + shown.size() + " of " + all.size() + " vehicles");
+        cardsBox.removeAllViews();
+        if (shown.isEmpty()) {
+            String t = all.isEmpty() ? "No vehicles added yet"
+                    : q.isEmpty() ? "No matches for \"" + activeFilter + "\""
+                    : "No vehicles match \"" + q + "\"";
+            String d = all.isEmpty()
+                    ? "Tap + Add Vehicle to pick Skoda models & variants from the dropdown (or add your own brands/models)."
+                    : q.isEmpty() ? "Tap All or add a new vehicle model."
+                    : "Try switching All / Model / Variant or tap All chip above.";
+            cardsBox.addView(emptyCard(act, p, t, d, "+ Add Vehicle",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            showVehicleDialog(act, catalog, null, new VehicleSavedCb() {
+                                @Override public void onSaved(String displayLabel) {
+                                    if (onChanged != null) onChanged.run();
+                                }
+                            });
+                        }
+                    }));
+        } else {
+            for (int i = 0; i < shown.size(); i++) {
+                cardsBox.addView(buildVehicleCard(act, catalog, shown.get(i), onChanged),
+                        UiKit.fullWidthLp(act, 12));
+            }
+        }
     }
 }
