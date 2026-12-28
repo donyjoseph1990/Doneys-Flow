@@ -411,7 +411,7 @@ public class AvatarHelper {
             this.b64 = safe(b64);
             ring.setStyle(Paint.Style.STROKE);
             ring.setColor(p.accent);
-            ring.setStrokeWidth(UiKit.dp(c, 1.6f));
+            ring.setStrokeWidth((1.6f * c.getResources().getDisplayMetrics().density));
             txt.setColor(p.accent);
             txt.setTypeface(Typeface.DEFAULT_BOLD);
             txt.setTextAlign(Paint.Align.CENTER);
@@ -425,7 +425,7 @@ public class AvatarHelper {
 
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
-            float r = Math.min(w, h) / 2f - UiKit.dp(getContext(), 1.2f);
+            float r = Math.min(w, h) / 2f - (1.2f * getContext().getResources().getDisplayMetrics().density);
             if (r <= 2f) return;
             Bitmap bm = decode(b64);
             if (bm != null) {

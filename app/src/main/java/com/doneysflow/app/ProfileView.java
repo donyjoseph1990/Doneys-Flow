@@ -388,22 +388,7 @@ public class ProfileView {
         });
         body.addView(btnLogout, UiKit.fullWidthLp(act, 0));
 
-        return scroll;
-    }
 
-    private LinearLayout sectionCard(Activity act, ThemeEngine.Palette p, String title) {
-        LinearLayout card = new LinearLayout(act);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 18), UiKit.dp(act, 18), UiKit.dp(act, 18));
-        card.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 18)));
-
-        TextView tv = new TextView(act);
-        tv.setText(title);
-        tv.setTextColor(p.text);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-        card.addView(tv, UiKit.fullWidthLp(act, 14));
-        
         LinearLayout dpCard = new LinearLayout(act);
         dpCard.setOrientation(LinearLayout.HORIZONTAL);
         dpCard.setGravity(Gravity.CENTER_VERTICAL);
@@ -441,6 +426,23 @@ public class ProfileView {
         dpCol.addView(dpBtns, dpbLp);
         dpCard.addView(dpCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         body.addView(dpCard, Math.min(1, body.getChildCount()));
+
+        return scroll;
+    }
+
+    private LinearLayout sectionCard(Activity act, ThemeEngine.Palette p, String title) {
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 18), UiKit.dp(act, 18), UiKit.dp(act, 18));
+        card.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 18)));
+
+        TextView tv = new TextView(act);
+        tv.setText(title);
+        tv.setTextColor(p.text);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        card.addView(tv, UiKit.fullWidthLp(act, 14));
+        
         return card;
     }
 
