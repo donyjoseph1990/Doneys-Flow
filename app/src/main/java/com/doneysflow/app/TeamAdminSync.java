@@ -61,7 +61,7 @@ public class TeamAdminSync {
     }
 
     public static class TeamLog {
-        public String syncUid = "", enquiryUid = "", logDate = "", status = "", remark = "";
+        public String syncUid = "", ownerKey = "", enquiryUid = "", logDate = "", status = "", remark = "";
         public long updatedAt;
     }
 
@@ -70,9 +70,11 @@ public class TeamAdminSync {
         public List<AdminEntry> admins = new ArrayList<AdminEntry>();
         public List<TeamEnquiry> enquiries = new ArrayList<TeamEnquiry>();
         public List<TeamCustomer> customers = new ArrayList<TeamCustomer>();
+        public List<TeamLog> logs = new ArrayList<TeamLog>();
     }
 
     public interface RoleCallback { void onResult(boolean isAdmin); }
+    public interface ActiveCallback { void onResult(boolean active); }
     public interface DataCallback { void onResult(boolean ok, TeamSnapshot snap, String error); }
     public interface OpCallback { void onResult(boolean ok, String error); }
     public interface LogsCallback { void onResult(boolean ok, List<TeamLog> logs, String error); }
@@ -199,7 +201,7 @@ public class TeamAdminSync {
                         snap.users.add(u);
                     }
                     JSONArray eArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value,exchange_ownership,exchange_remark,allotted_by_key,allotted_by_name,allotted_at,prev_owner_name&order=updated_at.desc"));
+                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value,exchange_ownership,exchange_remark,allotted_by_key,allotted_by_name,allotted_at,prev_owner_name&order=updated_at.desc&limit=5000"));
                     for (int i = 0; i < eArr.length(); i++) {
                         JSONObject r = eArr.getJSONObject(i);
                         TeamEnquiry e = new TeamEnquiry();
@@ -230,7 +232,7 @@ public class TeamAdminSync {
                         snap.enquiries.add(e);
                     }
                     JSONArray cArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_customers?deleted=eq.0&select=sync_uid,owner_key,name,phone,city,notes,created_at,updated_at,is_favorite&order=name.asc"));
+                            + "/rest/v1/df_customers?deleted=eq.0&select=sync_uid,owner_key,name,phone,city,notes,created_at,updated_at,is_favorite&order=name.asc&limit=5000"));
                     for (int i = 0; i < cArr.length(); i++) {
                         JSONObject r = cArr.getJSONObject(i);
                         TeamCustomer c = new TeamCustomer();
@@ -240,6 +242,20 @@ public class TeamAdminSync {
                         c.favorite = r.optInt("is_favorite", 0) == 1;
                         c.createdAt = safe(r.optString("created_at", "")); c.updatedAt = r.optLong("updated_at", 0L);
                         snap.customers.add(c);
+                    }
+                    JSONArray lArr = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_follow_up_logs?deleted=eq.0&select=sync_uid,owner_key,enquiry_uid,log_date,status,remark,updated_at&order=updated_at.desc&limit=5000"));
+                    for (int i = 0; i < lArr.length(); i++) {
+                        JSONObject r = lArr.getJSONObject(i);
+                        TeamLog l = new TeamLog();
+                        l.syncUid = safe(r.optString("sync_uid", ""));
+                        l.ownerKey = safe(r.optString("owner_key", ""));
+                        l.enquiryUid = safe(r.optString("enquiry_uid", ""));
+                        l.logDate = safe(r.optString("log_date", ""));
+                        l.status = safe(r.optString("status", ""));
+                        l.remark = safe(r.optString("remark", ""));
+                        l.updatedAt = r.optLong("updated_at", 0L);
+                        snap.logs.add(l);
                     }
                     if (!viewerIsSuper) filterOutSuper(snap);
                     postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(true, snap, ""); } });
@@ -553,6 +569,10 @@ public class TeamAdminSync {
             if (hidden.contains(snap.enquiries.get(i).ownerKey))
                 snap.enquiries.remove(i);
         }
+        for (int i = snap.logs.size() - 1; i >= 0; i--) {
+            if (hidden.contains(snap.logs.get(i).ownerKey))
+                snap.logs.remove(i);
+        }
         for (int i = snap.customers.size() - 1; i >= 0; i--) {
             if (hidden.contains(snap.customers.get(i).ownerKey))
                 snap.customers.remove(i);
@@ -815,5 +835,35 @@ public class TeamAdminSync {
             }
         }
         if (chunk.length() > 0) httpUpsert(table, onConflict, chunk);
+    }
+
+    public static void checkActiveAsync(
+            final Context ctx, final UserDb db, final ActiveCallback cb) {
+        if (ctx == null || db == null || !db.isLoggedIn()) return;
+        final Context app = ctx.getApplicationContext();
+        final String myKey = UserDb.computeOwnerKey(
+                db.getSessionPhone(), db.getSessionEmail());
+        new Thread(new Runnable() {
+            @Override public void run() {
+                boolean active = true;
+                try {
+                    JSONArray arr = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_users?owner_key=eq." + enc(myKey)
+                            + "&select=is_active"));
+                    if (arr.length() > 0) {
+                        active = arr.getJSONObject(0).optInt("is_active", 1) != 0;
+                        AuthCloudHelper.markDeactivatedLocal(app, myKey, !active);
+                    }
+                } catch (Exception ignored) {
+                    return;
+                }
+                final boolean res = active;
+                postMain(new Runnable() {
+                    @Override public void run() {
+                        if (cb != null) cb.onResult(res);
+                    }
+                });
+            }
+        }).start();
     }
 }

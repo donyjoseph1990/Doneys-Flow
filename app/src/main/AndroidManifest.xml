@@ -41,5 +41,11 @@
             android:name=".AutoBackupJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+    
+        <provider
+            android:name=".PdfShareProvider"
+            android:authorities="com.doneysflow.app.pdfprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

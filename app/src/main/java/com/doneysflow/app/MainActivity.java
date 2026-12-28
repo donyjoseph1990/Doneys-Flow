@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private String custFilter = "All";
     private String vehFilter = "All";
     private boolean onProfileScreen = false;
+    private boolean deactDialogShowing = false;
     private ScrollView activeTabScroll;
     private long lastResumeSyncAt = 0L;
 
@@ -112,6 +113,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        verifySessionActive();
         if (db != null && db.isLoggedIn()) {
             long now = System.currentTimeMillis();
             if (now - lastResumeSyncAt > 20000L) {
@@ -599,5 +601,39 @@ public class MainActivity extends Activity {
     protected void onStop() {
         AutoBackupManager.captureSnapshotAndBackup(this, db, false);
         super.onStop();
+    }
+
+    private void verifySessionActive() {
+        if (db == null || !db.isLoggedIn() || deactDialogShowing) return;
+        final String keySnap = db.getOwnerKey();
+        TeamAdminSync.checkActiveAsync(this, db, new TeamAdminSync.ActiveCallback() {
+            @Override public void onResult(boolean active) {
+                if (active || isFinishing() || isDestroyed() || deactDialogShowing)
+                    return;
+                if (db == null || !db.isLoggedIn()
+                        || !keySnap.equals(db.getOwnerKey())) return;
+                deactDialogShowing = true;
+                new android.app.AlertDialog.Builder(
+                        MainActivity.this,
+                        EnquiryDialogs.dialogTheme(ThemeEngine.current(MainActivity.this)))
+                        .setTitle("Account Deactivated")
+                        .setMessage("Your account has been deactivated by Admin. "
+                                + "Please contact your Admin.")
+                        .setCancelable(false)
+                        .setPositiveButton("OK",
+                                new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int w) {
+                                deactDialogShowing = false;
+                                AutoBackupManager.captureForLogout(
+                                        MainActivity.this, db);
+                                db.clearWorkspaceData();
+                                db.clearSession();
+                                showAuth();
+                                playFlowSplash();
+                            }
+                        }).show();
+            }
+        });
     }
 }

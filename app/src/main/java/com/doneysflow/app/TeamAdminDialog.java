@@ -788,6 +788,13 @@ public class TeamAdminDialog {
                                 "Hello " + e.name + ", re: " + e.model + ".");
                     }
                 }), actMargin(act));
+        acts.addView(actionBtn(act, "PDF", p.inputBg, p.accent, p.border,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        PdfShareHelper.showTeamEnquiryPdfOptions(
+                                act, e, st.snap.logs);
+                    }
+                }), actMargin(act));
         acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {

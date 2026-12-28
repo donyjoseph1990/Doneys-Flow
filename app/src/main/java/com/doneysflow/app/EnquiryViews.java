@@ -410,6 +410,13 @@ public class EnquiryViews {
                 EnquiryDialogs.openWhatsApp(act, e.phone, "Hello " + e.name + ", following up regarding " + e.model + ".");
             }
         }), actMargin(act));
+        acts.addView(actionBtn(act, "PDF", p.inputBg, p.accent, p.border,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        PdfShareHelper.showEnquiryPdfOptions(
+                                act, e, store.getLogs(e.id));
+                    }
+                }), actMargin(act));
         acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() {
             @Override
             public void onClick(View v) {

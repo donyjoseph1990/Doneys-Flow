@@ -187,7 +187,15 @@ public class UserDb extends SQLiteOpenHelper {
 
     public static String computeOwnerKey(String phone, String email) {
         String digits = phone == null ? "" : phone.replaceAll("[^0-9]", "");
-        String em = email == null ? "" : email.trim().toLowerCase(Locale.US);
+        while (digits.length() > 10 && digits.startsWith("0")) {
+            digits = digits.substring(1);
+        }
+        if (digits.length() == 10) {
+            digits = "91" + digits;
+        } else if (digits.length() == 11 && digits.startsWith("0")) {
+            digits = "91" + digits.substring(1);
+        }
+        String em = email == null ? "" : email.trim().toLowerCase(java.util.Locale.US);
         return digits + "|" + em;
     }
 

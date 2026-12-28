@@ -136,6 +136,61 @@ public class RecordsExcelHelper {
         imCard.addView(btnTpl, tLp);
         body.addView(imCard, UiKit.fullWidthLp(act, 12));
 
+        LinearLayout toolCard = makeCard(act, p);
+        toolCard.addView(cardTitle(act, p, "Tools & PDF Reports"));
+        toolCard.addView(cardDesc(act, p,
+                "Calculate showroom loan EMI or share full enquiries "
+                + "report as PDF (Malayalam supported)."),
+                topMargin(act, 14, 4));
+        Button btnEmi = UiKit.primaryButton(act, "Car Loan EMI Calculator");
+        btnEmi.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                EmiCalculatorDialog.show(act);
+            }
+        });
+        toolCard.addView(btnEmi, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
+        TextView btnPdf = EnquiryViews.outlinedChip(act, p,
+                "Share / Save Enquiries Report (PDF)",
+                new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                PdfShareHelper.showReportPdfOptions(act, db, store);
+            }
+        });
+        btnPdf.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams pLp = UiKit.fullWidthLp(act, 0);
+        pLp.topMargin = UiKit.dp(act, 10);
+        toolCard.addView(btnPdf, pLp);
+        body.addView(toolCard, UiKit.fullWidthLp(act, 12));
+
+        LinearLayout dbCard = makeCard(act, p);
+        dbCard.addView(cardTitle(act, p, "Database Backup (.db)"));
+        dbCard.addView(cardDesc(act, p,
+                "Save a complete local SQLite backup or restore "
+                + "from a .db file (merges safely into your account)."),
+                topMargin(act, 14, 4));
+        Button btnDbExp = UiKit.primaryButton(act,
+                "Export SQLite Backup (.db)");
+        btnDbExp.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                DbBackupHelper.launchExport(act, db);
+            }
+        });
+        dbCard.addView(btnDbExp, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
+        TextView btnDbImp = EnquiryViews.outlinedChip(act, p,
+                "Restore SQLite Backup (.db)",
+                new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                DbBackupHelper.launchRestore(act, db, onRefresh);
+            }
+        });
+        btnDbImp.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams diLp = UiKit.fullWidthLp(act, 0);
+        diLp.topMargin = UiKit.dp(act, 10);
+        dbCard.addView(btnDbImp, diLp);
+        body.addView(dbCard, UiKit.fullWidthLp(act, 12));
+
         TextView btnRef = EnquiryViews.outlinedChip(act, p,
                 "Sync & Refresh Data", new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -209,6 +264,10 @@ public class RecordsExcelHelper {
             startImportAsync(act, db, store, data.getData(), ref);
             return true;
         }
+        if (PdfShareHelper.handleActivityResult(act, req, res, data))
+            return true;
+        if (DbBackupHelper.handleActivityResult(act, req, res, data))
+            return true;
         return false;
     }
 
@@ -392,6 +451,34 @@ public class RecordsExcelHelper {
                             "Customer Name", "Phone", "City", "Notes",
                             "Favorite", "Created Date"
                     }, cRows));
+            Map<String, TeamAdminSync.TeamEnquiry> eByUid =
+                    new HashMap<String, TeamAdminSync.TeamEnquiry>();
+            for (int i = 0; i < snap.enquiries.size(); i++) {
+                TeamAdminSync.TeamEnquiry te = snap.enquiries.get(i);
+                if (!te.syncUid.isEmpty()) eByUid.put(te.syncUid, te);
+            }
+            List<String[]> lRows = new ArrayList<String[]>();
+            for (int i = 0; i < snap.logs.size(); i++) {
+                TeamAdminSync.TeamLog tl = snap.logs.get(i);
+                TeamAdminSync.TeamEnquiry te = eByUid.get(tl.enquiryUid);
+                String okKey = tl.ownerKey.isEmpty() && te != null
+                        ? te.ownerKey : tl.ownerKey;
+                TeamAdminSync.TeamUser ow = findUser(snap, okKey);
+                lRows.add(new String[]{
+                        ow != null ? ow.name : "Member",
+                        ow != null ? ow.phone : "",
+                        te != null ? te.code : "",
+                        te != null ? te.name : "",
+                        te != null ? te.model : "",
+                        tl.logDate, tl.status, tl.remark
+                });
+            }
+            sheets.add(new XlsxExporter.SheetData("All Follow-Up Logs",
+                    new String[]{
+                            "Member Name", "Member Phone", "Code",
+                            "Customer Name", "Model", "Log Date",
+                            "Status", "Remark"
+                    }, lRows));
             launchSave(act, "Flow-Team-" + EnquiryStore.todayIso() + ".xlsx",
                     XlsxExporter.build(sheets));
         } catch (Exception ex) {
