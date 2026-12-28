@@ -163,6 +163,7 @@ public class CatalogStore {
     }
 
     private void ensureSkodaSeeded() {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         Cursor c = sqlDb.rawQuery("SELECT v FROM meta WHERE k = ? LIMIT 1", new String[]{META_SKODA_SEEDED});
         boolean seeded = false;
@@ -196,9 +197,14 @@ public class CatalogStore {
         } finally {
             sqlDb.endTransaction();
         }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     private void insertSeedOptionIfMissing(SQLiteDatabase sqlDb, String kind, String label, int order) {
+        try {
         Cursor c = sqlDb.rawQuery(
                 "SELECT id FROM custom_options WHERE kind = ? AND LOWER(label) = LOWER(?) LIMIT 1",
                 new String[]{kind, label});
@@ -218,9 +224,14 @@ public class CatalogStore {
             cv.put("deleted", 0);
             sqlDb.insert("custom_options", null, cv);
         }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     private void seedKindIfNeeded(String kind, String[] defaults) {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         Cursor c = sqlDb.rawQuery(
                 "SELECT COUNT(*) FROM custom_options WHERE kind = ?",
@@ -248,6 +259,10 @@ public class CatalogStore {
             } finally {
                 sqlDb.endTransaction();
             }
+        }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
         }
     }
 
@@ -323,6 +338,7 @@ public class CatalogStore {
     }
 
     public boolean addOption(String kind, String label) {
+        try {
         String clean = safe(label);
         if (clean.isEmpty()) return false;
         long now = System.currentTimeMillis();
@@ -361,9 +377,14 @@ public class CatalogStore {
         cv.put("deleted", 0);
         sqlDb.insert("custom_options", null, cv);
         return true;
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public boolean updateOption(long id, String kind, String newLabel) {
+        try {
         String clean = safe(newLabel);
         if (clean.isEmpty()) return false;
         List<OptionItem> existing = getOptions(kind);
@@ -408,9 +429,14 @@ public class CatalogStore {
             sqlDb.endTransaction();
         }
         return true;
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     private void migrateKindPrefix(SQLiteDatabase sqlDb, String oldPrefix, String newPrefix, long now) {
+        try {
         List<Long> ids = new ArrayList<>();
         List<String> newKinds = new ArrayList<>();
         Cursor c = sqlDb.rawQuery(
@@ -434,9 +460,14 @@ public class CatalogStore {
             cv.put("updated_at", now);
             sqlDb.update("custom_options", cv, "id = ?", new String[]{String.valueOf(ids.get(i))});
         }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public boolean deleteOption(long id, String kind) {
+        try {
         boolean mustKeepOne = KIND_SOURCE.equals(kind) || KIND_FINANCE.equals(kind) || KIND_BRAND.equals(kind);
         if (mustKeepOne && getOptions(kind).size() <= 1) {
             return false;
@@ -446,6 +477,10 @@ public class CatalogStore {
         cv.put("updated_at", System.currentTimeMillis());
         db.getWritableDatabase().update("custom_options", cv, "id = ?", new String[]{String.valueOf(id)});
         return true;
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     // ---- Customers ----
@@ -475,6 +510,7 @@ public class CatalogStore {
     }
 
     public long saveCustomer(Customer cu) {
+        try {
         long now = System.currentTimeMillis();
         ContentValues cv = new ContentValues();
         cv.put("name", safe(cu.name));
@@ -493,13 +529,22 @@ public class CatalogStore {
         long id = db.getWritableDatabase().insert("customers", null, cv);
         cu.id = id;
         return id;
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void deleteCustomer(long id) {
+        try {
         ContentValues cv = new ContentValues();
         cv.put("deleted", 1);
         cv.put("updated_at", System.currentTimeMillis());
         db.getWritableDatabase().update("customers", cv, "id = ?", new String[]{String.valueOf(id)});
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void syncCustomerFromEnquiry(String name, String phone, String city) {
@@ -578,6 +623,7 @@ public class CatalogStore {
     }
 
     public long saveVehicle(Vehicle v) {
+        try {
         long now = System.currentTimeMillis();
         ContentValues cv = new ContentValues();
         cv.put("brand", safe(v.brand));
@@ -599,20 +645,34 @@ public class CatalogStore {
         long id = db.getWritableDatabase().insert("vehicles", null, cv);
         v.id = id;
         return id;
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void updateVehicleTd(long id, boolean available) {
+        try {
         ContentValues cv = new ContentValues();
         cv.put("td_available", available ? 1 : 0);
         cv.put("updated_at", System.currentTimeMillis());
         db.getWritableDatabase().update("vehicles", cv, "id = ?", new String[]{String.valueOf(id)});
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void deleteVehicle(long id) {
+        try {
         ContentValues cv = new ContentValues();
         cv.put("deleted", 1);
         cv.put("updated_at", System.currentTimeMillis());
         db.getWritableDatabase().update("vehicles", cv, "id = ?", new String[]{String.valueOf(id)});
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public static String digitsOnly(String s) {
@@ -631,12 +691,17 @@ public class CatalogStore {
     }
 
     public void updateCustomerFavorite(long id, boolean value) {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         ContentValues cv = new ContentValues();
         cv.put("is_favorite", value ? 1 : 0);
         try { cv.put("updated_at", System.currentTimeMillis()); } catch (Exception ignored) {}
         sqlDb.update("customers", cv, "id = ?", new String[]{String.valueOf(id)});
         
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
 }

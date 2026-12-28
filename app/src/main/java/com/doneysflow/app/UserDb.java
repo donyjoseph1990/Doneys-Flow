@@ -196,12 +196,17 @@ public class UserDb extends SQLiteOpenHelper {
     }
 
     public void registerUser(String name, String phone, String email) {
+        try {
         ContentValues cv = new ContentValues();
         cv.put("name", name.trim());
         cv.put("phone", phone.trim());
         cv.put("email", email.trim().toLowerCase(Locale.US));
         cv.put("created_at", System.currentTimeMillis());
         getWritableDatabase().insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public String findUserName(String phone, String email) {
@@ -224,6 +229,7 @@ public class UserDb extends SQLiteOpenHelper {
     }
 
     public void updateUserProfile(String oldPhone, String newName, String newPhone, String newEmail) {
+        try {
         SQLiteDatabase d = getWritableDatabase();
         ContentValues cv = new ContentValues();
         cv.put("name", newName.trim());
@@ -238,6 +244,10 @@ public class UserDb extends SQLiteOpenHelper {
             d.insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
         }
         saveSession(newName, newPhone, newEmail);
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void saveSession(String name, String phone, String email) {
@@ -285,6 +295,7 @@ public class UserDb extends SQLiteOpenHelper {
     }
 
     public void clearSession() {
+        AutoBackupManager.invalidateSession();
         appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean("logged_in", false)

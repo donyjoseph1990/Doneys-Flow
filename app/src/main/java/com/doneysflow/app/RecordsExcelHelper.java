@@ -480,6 +480,7 @@ public class RecordsExcelHelper {
         } finally {
             sql.endTransaction();
         }
+        AutoBackupManager.notifyDataChanged();
         return "Enquiries: " + eCnt[0] + " added, " + eCnt[1]
                 + " updated, " + eCnt[2] + " skipped\n"
                 + "Follow-Up Logs: " + lCnt[0] + " added, "

@@ -70,6 +70,9 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         try {
             db = new UserDb(this);
+        AutoBackupManager.init(this, db);
+        AutoBackupManager.restorePendingIfAny(this, db);
+        AutoBackupManager.flushPendingAsync(this);
             store = new EnquiryStore(db);
             catalog = new CatalogStore(db);
             ThemeEngine.applySystemBars(this);
@@ -267,6 +270,8 @@ public class MainActivity extends Activity {
         View v = new AuthView().build(this, db, new AuthView.Listener() {
             @Override
             public void onAuthSuccess(String userName) {
+                AutoBackupManager.init(MainActivity.this, db);
+                AutoBackupManager.restorePendingIfAny(MainActivity.this, db);
                 activeTab = TAB_HOME;
                 showMainTab(TAB_HOME, true, 0);
                 triggerCloudSync(false);
@@ -311,6 +316,7 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onDataChanged() {
+                AutoBackupManager.notifyDataChanged();
                     refreshAndSync.run();
                 }
 
@@ -419,44 +425,17 @@ public class MainActivity extends Activity {
 
             @Override
             public void onProfileOrOptionsChanged() {
+                AutoBackupManager.notifyDataChanged();
                 triggerCloudSync(false);
             }
 
             @Override
             public void onLogout() {
-                        if (CloudSync.isBusy()) {
-                            android.widget.Toast.makeText(MainActivity.this, "Sync in progress, please wait...", android.widget.Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        final android.app.AlertDialog waitDlg = new android.app.AlertDialog.Builder(MainActivity.this)
-                                .setTitle("Syncing...")
-                                .setMessage("Saving your data to cloud before logout.")
-                                .setCancelable(false).create();
-                        waitDlg.show();
-                        CloudSync.syncNow(db, catalog, new CloudSync.SyncCallback() {
-                            @Override public void onComplete(boolean ok, boolean dataChanged, String message) {
-                                if (!isFinishing() && !isDestroyed() && waitDlg.isShowing()) waitDlg.dismiss();
-                                if (ok) {
-                                    db.clearWorkspaceData();
-                                    db.clearSession();
-                                    showAuth();
-                                    playFlowSplash();
-                                } else {
-                                    new android.app.AlertDialog.Builder(MainActivity.this)
-                                            .setTitle("Offline / Sync Failed")
-                                            .setMessage("Could not backup latest edits to cloud. Logout anyway? Unsynced local edits may be lost.")
-                                            .setNegativeButton("Cancel", null)
-                                            .setPositiveButton("Logout Anyway", new android.content.DialogInterface.OnClickListener() {
-                                                @Override public void onClick(android.content.DialogInterface di, int wh) {
-                                                    db.clearWorkspaceData();
-                                                    db.clearSession();
-                                                    showAuth();
-                                                    playFlowSplash();
-                                                }
-                                            }).show();
-                                }
-                            }
-                        });
+                        AutoBackupManager.captureForLogout(MainActivity.this, db);
+                        db.clearWorkspaceData();
+                        db.clearSession();
+                        showAuth();
+                        playFlowSplash();
                     }
         });
         screenSlot.addView(v, new FrameLayout.LayoutParams(
@@ -486,6 +465,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        AutoBackupManager.captureSnapshotAndBackup(this, db, true);
         if (onProfileScreen) {
             showMainTab(activeTab, false, 0);
             return;
@@ -607,5 +587,17 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         RecordsExcelHelper.handleActivityResult(this, requestCode, resultCode, data);
+    }
+
+    @Override
+    protected void onPause() {
+        AutoBackupManager.captureSnapshotAndBackup(this, db, false);
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        AutoBackupManager.captureSnapshotAndBackup(this, db, false);
+        super.onStop();
     }
 }

@@ -142,6 +142,7 @@ public class EnquiryStore {
     }
 
     public long insert(Enquiry e) {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         long now = System.currentTimeMillis();
         sqlDb.beginTransaction();
@@ -174,22 +175,37 @@ public class EnquiryStore {
         } finally {
             sqlDb.endTransaction();
         }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void update(Enquiry e) {
+        try {
         long now = System.currentTimeMillis();
         db.getWritableDatabase().update("enquiries", toValues(e, now), "id = ?", new String[]{String.valueOf(e.id)});
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void updateToggle(long id, boolean isTestDrive, boolean value) {
+        try {
         ContentValues cv = new ContentValues();
         cv.put(isTestDrive ? "test_drive" : "home_meet", value ? 1 : 0);
         cv.put("updated_at", System.currentTimeMillis());
         db.getWritableDatabase().update("enquiries", cv, "id = ?", new String[]{String.valueOf(id)});
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void logFollowUp(long id, String date, String status, String remark,
                             String nextDate, boolean testDrive, boolean homeMeet) {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         long now = System.currentTimeMillis();
         sqlDb.beginTransaction();
@@ -219,6 +235,10 @@ public class EnquiryStore {
         } finally {
             sqlDb.endTransaction();
         }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     private String getEnquirySyncUid(SQLiteDatabase sqlDb, long id) {
@@ -240,6 +260,7 @@ public class EnquiryStore {
     }
 
     public void delete(long id) {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         long now = System.currentTimeMillis();
         sqlDb.beginTransaction();
@@ -252,6 +273,10 @@ public class EnquiryStore {
             sqlDb.setTransactionSuccessful();
         } finally {
             sqlDb.endTransaction();
+        }
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
         }
     }
 
@@ -340,6 +365,7 @@ public class EnquiryStore {
     }
 
     public void updateFavorite(long id, boolean value) {
+        try {
         SQLiteDatabase sqlDb = db.getWritableDatabase();
         ContentValues cv = new ContentValues();
         cv.put("is_favorite", value ? 1 : 0);
@@ -352,9 +378,14 @@ public class EnquiryStore {
             c.close();
         }
         
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public void setFavoriteByPhone(String phone, boolean value) {
+        try {
         String norm = normDigits(phone);
         if (norm.isEmpty()) return;
         SQLiteDatabase sqlDb = db.getWritableDatabase();
@@ -372,9 +403,14 @@ public class EnquiryStore {
             c.close();
         }
         
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     private void syncCustomerFavByPhone(SQLiteDatabase sqlDb, String phone, boolean value) {
+        try {
         String norm = normDigits(phone);
         if (norm.isEmpty()) return;
         try {
@@ -392,6 +428,10 @@ public class EnquiryStore {
                 c.close();
             }
         } catch (Exception ignored) {}
+    
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
     }
 
     public static String normDigits(String raw) {
