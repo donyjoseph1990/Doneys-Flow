@@ -564,13 +564,7 @@ public class TeamAdminDialog {
             } else { card.addView(new View(act), new LinearLayout.LayoutParams(1, UiKit.dp(act, 8))); }
 
             LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
-            acts.addView(actionBtn(act, "Allot", p.inputBg, p.accent, p.accent,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        showAllotSingleDialog(act, p, st, e, myKey, myName, reload, onChanged);
-                    }
-                }), actMargin(act));
-        acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
+            acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
             acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.openWhatsApp(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
             acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { showEditCustomerDialog(act, p, cu, reload, onChanged); } }), actMargin(act));
             int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
@@ -775,7 +769,13 @@ public class TeamAdminDialog {
                         showLogDialog(act, p, e, reload, onChanged);
                     }
                 }), actMargin(act));
-        acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border,
+        acts.addView(actionBtn(act, "Allot", p.inputBg, p.accent, p.accent,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showAllotSingleDialog(act, p, st, e, myKey, myName, reload, onChanged);
+                    }
+                }), actMargin(act));
+                acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         EnquiryDialogs.dialPhone(act, e.phone);
