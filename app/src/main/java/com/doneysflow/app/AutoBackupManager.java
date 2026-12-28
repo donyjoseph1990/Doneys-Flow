@@ -537,12 +537,15 @@ public class AutoBackupManager {
             String table, String ownerKey, JSONArray rows) throws Exception {
         JSONArray rArr = new JSONArray(httpGet(base() + "/rest/v1/" + table
                 + "?owner_key=eq." + enc(ownerKey)
-                + "&select=sync_uid,updated_at&limit=5000"));
+                + "&select=sync_uid,updated_at,deleted&limit=5000"));
         Map<String, Long> remoteTs = new HashMap<String, Long>();
+        Set<String> remoteDeleted = new HashSet<String>();
         for (int i = 0; i < rArr.length(); i++) {
             JSONObject r = rArr.getJSONObject(i);
-            remoteTs.put(safe(r.optString("sync_uid", "")),
-                    r.optLong("updated_at", 0L));
+            String rUid = safe(r.optString("sync_uid", ""));
+            if (rUid.isEmpty()) continue;
+            remoteTs.put(rUid, r.optLong("updated_at", 0L));
+            if (r.optInt("deleted", 0) != 0) remoteDeleted.add(rUid);
         }
         JSONArray chunk = new JSONArray();
         for (int i = 0; i < rows.length(); i++) {
@@ -550,6 +553,7 @@ public class AutoBackupManager {
             String uid = safe(o.optString("sync_uid", ""));
             if (uid.isEmpty()) continue;
             Long rt = remoteTs.get(uid);
+            if (remoteDeleted.contains(uid)) continue;
             if (rt != null && rt >= o.optLong("updated_at", 0L)) continue;
             chunk.put(o);
             if (chunk.length() >= 40) {

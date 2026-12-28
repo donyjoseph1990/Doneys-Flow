@@ -366,7 +366,11 @@ public class TeamAdminSync {
                     httpUpsert("df_enquiries", "sync_uid", arr);
                     postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(true, ""); } });
                 } catch (final Exception ex) {
-                    postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(false, safe(ex.getMessage())); } });
+                    postMain(new Runnable() { @Override public void run() { String em = safe(ex.getMessage());
+if (em.contains("409") || em.contains("23505") || em.toLowerCase(Locale.US).contains("duplicate")) {
+em = "Duplicate: another active enquiry already has the same Name & Phone.";
+}
+if (cb != null) cb.onResult(false, em); } });
                 }
             }
         }).start();
@@ -654,6 +658,14 @@ public class TeamAdminSync {
             final TeamEnquiry e, final String targetKey,
             final String actorKey, final String actorName,
             final OpCallback cb) {
+        createEnquiryForMemberAsync(
+                e, targetKey, actorKey, actorName, false, cb);
+    }
+
+    public static void createEnquiryForMemberAsync(
+            final TeamEnquiry e, final String targetKey,
+            final String actorKey, final String actorName,
+            final boolean viewerIsSuper, final OpCallback cb) {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -664,28 +676,37 @@ public class TeamAdminSync {
                     e.allottedByName = safe(actorName);
                     e.allottedAt = EnquiryStore.todayIso();
                     e.createdAt = EnquiryStore.todayIso();
-                    JSONArray ea = new JSONArray();
-                    ea.put(enqJson(e, now, false));
-                    httpUpsert("df_enquiries", "sync_uid", ea);
-                    if (!safe(e.remark).isEmpty()) {
-                        JSONObject lo = new JSONObject();
-                        lo.put("sync_uid", UUID.randomUUID().toString());
-                        lo.put("owner_key", e.ownerKey);
-                        lo.put("enquiry_uid", e.syncUid);
-                        lo.put("log_date", e.followUpDate);
-                        lo.put("status", e.status);
-                        lo.put("remark", e.remark);
-                        lo.put("updated_at", now);
-                        lo.put("deleted", 0);
-                        JSONArray la = new JSONArray(); la.put(lo);
-                        httpUpsert("df_follow_up_logs", "sync_uid", la);
+                    JSONObject body = new JSONObject();
+                    body.put("p_row", enqJson(e, now, false));
+                    body.put("p_viewer_is_super", viewerIsSuper);
+                    JSONObject res = new JSONObject(
+                            httpPostRpc("df_create_enquiry_checked", body));
+                    if (res.optBoolean("ok", false)) {
+                        postMain(new Runnable() { @Override public void run() {
+                            if (cb != null) cb.onResult(true, "");
+                        }});
+                    } else if (res.optBoolean("duplicate", false)) {
+                        String dm = safe(res.optString("message",
+                                "Duplicate enquiry already exists."));
+                        String cd = safe(res.optString("code", ""));
+                        String md = safe(res.optString("model", ""));
+                        final String extra = dm
+                                + (cd.isEmpty() ? "" : "\n\nEnquiry: " + cd)
+                                + (md.isEmpty() ? "" : "\nModel: " + md);
+                        postMain(new Runnable() { @Override public void run() {
+                            if (cb != null) cb.onResult(false, "DUP|" + extra);
+                        }});
+                    } else {
+                        final String er = safe(
+                                res.optString("error", "Create failed"));
+                        postMain(new Runnable() { @Override public void run() {
+                            if (cb != null) cb.onResult(false, er);
+                        }});
                     }
-                    postMain(new Runnable() { @Override public void run() {
-                        if (cb != null) cb.onResult(true, "");
-                    }});
                 } catch (final Exception ex) {
                     postMain(new Runnable() { @Override public void run() {
-                        if (cb != null) cb.onResult(false, safe(ex.getMessage()));
+                        if (cb != null)
+                            cb.onResult(false, safe(ex.getMessage()));
                     }});
                 }
             }
@@ -699,71 +720,40 @@ public class TeamAdminSync {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    long now = System.currentTimeMillis();
                     if (oldEnq.ownerKey.equals(newKey)) {
                         postMain(new Runnable() { @Override public void run() {
                             if (cb != null) cb.onResult(true, "");
                         }});
                         return;
                     }
-                    String oldUid = oldEnq.syncUid;
-                    String newUid = UUID.randomUUID().toString();
-                    JSONArray delArr = new JSONArray();
-                    delArr.put(enqJson(oldEnq, now, true));
-                    httpUpsert("df_enquiries", "sync_uid", delArr);
-
-                    TeamEnquiry copy = new TeamEnquiry();
-                    copy.syncUid = newUid; copy.ownerKey = newKey;
-                    copy.code = oldEnq.code; copy.name = oldEnq.name;
-                    copy.phone = oldEnq.phone; copy.model = oldEnq.model;
-                    copy.city = oldEnq.city; copy.source = oldEnq.source;
-                    copy.finance = oldEnq.finance; copy.budget = oldEnq.budget;
-                    copy.followUpDate = oldEnq.followUpDate;
-                    copy.nextFollowUpDate = oldEnq.nextFollowUpDate;
-                    copy.status = oldEnq.status; copy.remark = oldEnq.remark;
-                    copy.testDrive = oldEnq.testDrive;
-                    copy.homeMeet = oldEnq.homeMeet;
-                    copy.favorite = oldEnq.favorite;
-                    copy.hasExchange = oldEnq.hasExchange;
-                    copy.exchangeModel = oldEnq.exchangeModel;
-                    copy.exchangeYear = oldEnq.exchangeYear;
-                    copy.exchangeKm = oldEnq.exchangeKm;
-                    copy.exchangeValue = oldEnq.exchangeValue;
-                    copy.exchangeOwnership = oldEnq.exchangeOwnership;
-                    copy.exchangeRemark = oldEnq.exchangeRemark;
-                    copy.allottedByKey = safe(actorKey);
-                    copy.allottedByName = safe(actorName);
-                    copy.allottedAt = EnquiryStore.todayIso();
-                    copy.prevOwnerName = safe(oldOwnerName);
-                    copy.createdAt = oldEnq.createdAt;
-                    JSONArray newArr = new JSONArray();
-                    newArr.put(enqJson(copy, now + 1, false));
-                    httpUpsert("df_enquiries", "sync_uid", newArr);
-
-                    JSONArray oldLogs = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_follow_up_logs?enquiry_uid=eq."
-                            + enc(oldUid) + "&deleted=eq.0"));
-                    JSONArray delL = new JSONArray(), addL = new JSONArray();
-                    for (int i = 0; i < oldLogs.length(); i++) {
-                        JSONObject lo = oldLogs.getJSONObject(i);
-                        JSONObject dl = new JSONObject(lo.toString());
-                        dl.put("deleted", 1); dl.put("updated_at", now);
-                        delL.put(dl);
-                        JSONObject nl = new JSONObject(lo.toString());
-                        nl.put("sync_uid", UUID.randomUUID().toString());
-                        nl.put("owner_key", newKey);
-                        nl.put("enquiry_uid", newUid);
-                        nl.put("deleted", 0); nl.put("updated_at", now + 1);
-                        addL.put(nl);
+                    long now = System.currentTimeMillis();
+                    JSONObject body = new JSONObject();
+                    body.put("p_old_uid", safe(oldEnq.syncUid));
+                    body.put("p_expected_owner", safe(oldEnq.ownerKey));
+                    body.put("p_new_uid", UUID.randomUUID().toString());
+                    body.put("p_new_owner", safe(newKey));
+                    body.put("p_old_owner_name", safe(oldOwnerName));
+                    body.put("p_actor_key", safe(actorKey));
+                    body.put("p_actor_name", safe(actorName));
+                    body.put("p_today", EnquiryStore.todayIso());
+                    body.put("p_now", now);
+                    JSONObject res = new JSONObject(
+                            httpPostRpc("df_allot_enquiry_atomic", body));
+                    if (res.optBoolean("ok", false)) {
+                        postMain(new Runnable() { @Override public void run() {
+                            if (cb != null) cb.onResult(true, "");
+                        }});
+                    } else {
+                        final String er = safe(res.optString("error",
+                                "Allot failed. Please refresh."));
+                        postMain(new Runnable() { @Override public void run() {
+                            if (cb != null) cb.onResult(false, er);
+                        }});
                     }
-                    upsertBatched("df_follow_up_logs", "sync_uid", delL);
-                    upsertBatched("df_follow_up_logs", "sync_uid", addL);
-                    postMain(new Runnable() { @Override public void run() {
-                        if (cb != null) cb.onResult(true, "");
-                    }});
                 } catch (final Exception ex) {
                     postMain(new Runnable() { @Override public void run() {
-                        if (cb != null) cb.onResult(false, safe(ex.getMessage()));
+                        if (cb != null)
+                            cb.onResult(false, safe(ex.getMessage()));
                     }});
                 }
             }
@@ -976,5 +966,138 @@ public class TeamAdminSync {
                 }
             }
         }).start();
+    }
+
+    public static class DupCheckResult {
+        public boolean networkOk = false;
+        public boolean exists = false;
+        public String syncUid = "", code = "", model = "";
+        public String ownerKey = "", ownerName = "", allottedByName = "";
+        public String message = "", error = "";
+    }
+
+    public interface DupCallback { void onResult(DupCheckResult res); }
+
+    public static void checkDuplicateEnquiryAsync(
+            final boolean viewerIsSuper, final String name,
+            final String phone, final String excludeUid,
+            final DupCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final DupCheckResult out = new DupCheckResult();
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("p_name", safe(name));
+                    body.put("p_phone", safe(phone));
+                    body.put("p_exclude_uid", safe(excludeUid));
+                    body.put("p_viewer_is_super", viewerIsSuper);
+                    JSONObject r = new JSONObject(
+                            httpPostRpc("df_check_duplicate_enquiry", body));
+                    out.networkOk = true;
+                    out.exists = r.optBoolean("exists", false);
+                    if (out.exists) {
+                        out.syncUid = safe(r.optString("sync_uid", ""));
+                        out.code = safe(r.optString("code", ""));
+                        out.model = safe(r.optString("model", ""));
+                        out.ownerKey = safe(r.optString("owner_key", ""));
+                        out.ownerName = safe(r.optString("owner_name", ""));
+                        out.allottedByName = safe(
+                                r.optString("allotted_by_name", ""));
+                        out.message = safe(r.optString("message",
+                                "Duplicate enquiry already exists."));
+                    }
+                } catch (Exception ex) {
+                    out.networkOk = false;
+                    out.error = safe(ex.getMessage());
+                }
+                postMain(new Runnable() { @Override public void run() {
+                    if (cb != null) cb.onResult(out);
+                }});
+            }
+        }).start();
+    }
+
+    public static void createEnquiryCheckedAsync(
+            final boolean viewerIsSuper, final JSONObject row,
+            final DupCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final DupCheckResult out = new DupCheckResult();
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("p_row", row);
+                    body.put("p_viewer_is_super", viewerIsSuper);
+                    JSONObject r = new JSONObject(
+                            httpPostRpc("df_create_enquiry_checked", body));
+                    out.networkOk = true;
+                    if (r.optBoolean("ok", false)) {
+                        out.exists = false;
+                    } else if (r.optBoolean("duplicate", false)) {
+                        out.exists = true;
+                        out.syncUid = safe(r.optString("sync_uid", ""));
+                        out.code = safe(r.optString("code", ""));
+                        out.model = safe(r.optString("model", ""));
+                        out.ownerKey = safe(r.optString("owner_key", ""));
+                        out.ownerName = safe(r.optString("owner_name", ""));
+                        out.allottedByName = safe(
+                                r.optString("allotted_by_name", ""));
+                        out.message = safe(r.optString("message",
+                                "Duplicate enquiry already exists."));
+                    } else {
+                        out.error = safe(r.optString("error", "Save failed"));
+                    }
+                } catch (Exception ex) {
+                    out.networkOk = false;
+                    out.error = safe(ex.getMessage());
+                }
+                postMain(new Runnable() { @Override public void run() {
+                    if (cb != null) cb.onResult(out);
+                }});
+            }
+        }).start();
+    }
+
+    public static void markLocalEnquiryDeleted(UserDb db, String syncUid) {
+        if (db == null || safe(syncUid).isEmpty()) return;
+        try {
+            android.database.sqlite.SQLiteDatabase sql =
+                    db.getWritableDatabase();
+            android.content.ContentValues cv =
+                    new android.content.ContentValues();
+            cv.put("deleted", 1);
+            cv.put("updated_at", System.currentTimeMillis());
+            sql.update("enquiries", cv, "sync_uid = ?",
+                    new String[]{safe(syncUid)});
+            sql.update("follow_up_logs", cv, "enquiry_uid = ?",
+                    new String[]{safe(syncUid)});
+        } catch (Exception ignored) {}
+    }
+
+    private static String httpPostRpc(
+            String fnName, JSONObject body) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(
+                base() + "/rest/v1/rpc/" + fnName).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(15000);
+            applyAuth(conn);
+            conn.setRequestProperty("Content-Type",
+                    "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "application/json");
+            byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            OutputStream os = conn.getOutputStream();
+            os.write(bytes);
+            os.flush();
+            os.close();
+            int code = conn.getResponseCode();
+            String resp = readAll(code >= 200 && code < 300
+                    ? conn.getInputStream() : conn.getErrorStream());
+            if (code < 200 || code >= 300) {
+                throw new Exception("HTTP " + code + ": " + resp);
+            }
+            return resp;
+        } finally { conn.disconnect(); }
     }
 }

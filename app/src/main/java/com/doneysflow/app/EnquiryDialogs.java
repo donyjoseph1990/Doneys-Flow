@@ -146,6 +146,8 @@ public class EnquiryDialogs {
                                          String preName, String prePhone, String preCity,
                                          final Runnable onSaved) {
         final boolean isEdit = existing != null;
+        final String origName = isEdit ? existing.name : "";
+        final String origPhone = isEdit ? existing.phone : "";
         final ThemeEngine.Palette p = ThemeEngine.current(act);
 
         final ScrollView sv = new ScrollView(act);
@@ -459,16 +461,186 @@ public class EnquiryDialogs {
                         e.exchangeOwnership = exRef[0] ? exOwnRef[0] : "";
                         e.exchangeRemark = exRef[0] ? exF[4].getText().toString().trim() : "";
 
+                        final View saveBtn = v;
+                        final Enquiry ef = e;
+                        final String nmF = nm;
+                        final String phF = ph;
+                        final UserDb dbTmp = new UserDb(act);
+                        final boolean viewerIsSuper =
+                                TeamAdminSync.isSuperAdmin(act, dbTmp);
+                        final String myKey = dbTmp.getOwnerKey();
+                        final String existingUid = isEdit
+                                ? readEnqSyncUid(dbTmp, ef.id) : "";
+                        final String preCode = isEdit
+                                ? ef.code : peekNextEnqCode(dbTmp);
+                        dbTmp.close();
+
                         if (isEdit) {
-                            store.update(e);
-                            toast(act, "Enquiry updated");
+                            boolean keyChanged =
+                                    !normName(origName).equals(normName(nmF))
+                                    || !normPhone(origPhone).equals(normPhone(phF));
+                            if (!keyChanged) {
+                                store.update(ef);
+                                toast(act, "Enquiry updated");
+                                dlg.dismiss();
+                                if (onSaved != null) onSaved.run();
+                                return;
+                            }
+                            saveBtn.setEnabled(false);
+                            toast(act, "Checking duplicate...");
+                            TeamAdminSync.checkDuplicateEnquiryAsync(
+                                    viewerIsSuper, nmF, phF, existingUid,
+                                    new TeamAdminSync.DupCallback() {
+                                @Override public void onResult(
+                                        TeamAdminSync.DupCheckResult res) {
+                                    if (isActDead(act)) return;
+                                    saveBtn.setEnabled(true);
+                                    if (!res.networkOk) {
+                                        ef.name = origName;
+                                        ef.phone = origPhone;
+                                        showBlockDialog(act, p,
+                                                "Internet Required",
+                                                "Please connect to the internet "
+                                                + "to check duplicates before "
+                                                + "updating Name or Phone.");
+                                        return;
+                                    }
+                                    if (res.exists) {
+                                        ef.name = origName;
+                                        ef.phone = origPhone;
+                                        String body = res.message
+                                                + (res.code.isEmpty() ? ""
+                                                : "\n\nEnquiry: " + res.code)
+                                                + (res.model.isEmpty() ? ""
+                                                : "\nModel: " + res.model);
+                                        showBlockDialog(act, p,
+                                                "Duplicate Enquiry", body);
+                                        return;
+                                    }
+                                    store.update(ef);
+                                    toast(act, "Enquiry updated");
+                                    dlg.dismiss();
+                                    if (onSaved != null) onSaved.run();
+                                }
+                            });
                         } else {
-                            store.insert(e);
-                            catalog.syncCustomerFromEnquiry(e.name, e.phone, e.city);
-                            toast(act, "Enquiry saved (" + e.code + ")");
+                            if (myKey == null || myKey.isEmpty()
+                                    || "|".equals(myKey)) {
+                                toast(act, "Please login again");
+                                return;
+                            }
+                            final String newUid =
+                                    java.util.UUID.randomUUID().toString();
+                            final String initLogUid =
+                                    java.util.UUID.randomUUID().toString();
+                            final long nowTs = System.currentTimeMillis();
+                            final String today = EnquiryStore.todayIso();
+                            ef.code = preCode;
+                            if (ef.createdAt == null
+                                    || ef.createdAt.trim().isEmpty()) {
+                                ef.createdAt = today;
+                            }
+                            org.json.JSONObject row = new org.json.JSONObject();
+                            try {
+                                row.put("sync_uid", newUid);
+                                row.put("owner_key", myKey);
+                                row.put("code", ef.code);
+                                row.put("name", ef.name);
+                                row.put("phone", ef.phone);
+                                row.put("model", ef.model);
+                                row.put("city", ef.city == null ? "" : ef.city);
+                                row.put("source", ef.source == null
+                                        ? "Walk-in" : ef.source);
+                                row.put("finance", ef.finance == null
+                                        ? "Finance" : ef.finance);
+                                row.put("budget", ef.budget == null
+                                        ? "" : ef.budget);
+                                row.put("follow_up_date", ef.followUpDate == null
+                                        ? "" : ef.followUpDate);
+                                row.put("next_follow_up_date",
+                                        ef.nextFollowUpDate == null
+                                        ? "" : ef.nextFollowUpDate);
+                                row.put("status", ef.status == null
+                                        ? "Warm" : ef.status);
+                                row.put("remark", ef.remark == null
+                                        ? "" : ef.remark);
+                                row.put("test_drive", ef.testDrive ? 1 : 0);
+                                row.put("home_meet", ef.homeMeet ? 1 : 0);
+                                row.put("is_favorite", ef.favorite ? 1 : 0);
+                                row.put("has_exchange", ef.hasExchange ? 1 : 0);
+                                row.put("exchange_model",
+                                        ef.exchangeModel == null
+                                        ? "" : ef.exchangeModel);
+                                row.put("exchange_year",
+                                        ef.exchangeYear == null
+                                        ? "" : ef.exchangeYear);
+                                row.put("exchange_km",
+                                        ef.exchangeKm == null
+                                        ? "" : ef.exchangeKm);
+                                row.put("exchange_value",
+                                        ef.exchangeValue == null
+                                        ? "" : ef.exchangeValue);
+                                row.put("exchange_ownership",
+                                        ef.exchangeOwnership == null
+                                        ? "" : ef.exchangeOwnership);
+                                row.put("exchange_remark",
+                                        ef.exchangeRemark == null
+                                        ? "" : ef.exchangeRemark);
+                                row.put("allotted_by_key", "");
+                                row.put("allotted_by_name", "");
+                                row.put("allotted_at", "");
+                                row.put("prev_owner_name", "");
+                                row.put("created_at", ef.createdAt);
+                                row.put("updated_at", nowTs);
+                                row.put("init_log_uid", initLogUid);
+                            } catch (Exception ex) {
+                                toast(act, "Error preparing enquiry");
+                                return;
+                            }
+                            saveBtn.setEnabled(false);
+                            toast(act, "Checking duplicate...");
+                            TeamAdminSync.createEnquiryCheckedAsync(
+                                    viewerIsSuper, row,
+                                    new TeamAdminSync.DupCallback() {
+                                @Override public void onResult(
+                                        TeamAdminSync.DupCheckResult res) {
+                                    if (isActDead(act)) return;
+                                    saveBtn.setEnabled(true);
+                                    if (!res.networkOk) {
+                                        showBlockDialog(act, p,
+                                                "Internet Required",
+                                                "Please connect to the internet "
+                                                + "to check for duplicates "
+                                                + "before saving.");
+                                        return;
+                                    }
+                                    if (res.exists) {
+                                        String body = res.message
+                                                + (res.code.isEmpty() ? ""
+                                                : "\n\nEnquiry: " + res.code)
+                                                + (res.model.isEmpty() ? ""
+                                                : "\nModel: " + res.model);
+                                        showBlockDialog(act, p,
+                                                "Duplicate Enquiry", body);
+                                        return;
+                                    }
+                                    if (!res.error.isEmpty()) {
+                                        toast(act, "Failed: " + res.error);
+                                        return;
+                                    }
+                                    long newId = store.insert(ef);
+                                    if (ef.id <= 0 && newId > 0) ef.id = newId;
+                                    syncLocalNewIds(act, ef, newUid,
+                                            initLogUid, nowTs);
+                                    catalog.syncCustomerFromEnquiry(
+                                            ef.name, ef.phone, ef.city);
+                                    toast(act, "Enquiry saved ("
+                                            + ef.code + ")");
+                                    dlg.dismiss();
+                                    if (onSaved != null) onSaved.run();
+                                }
+                            });
                         }
-                        dlg.dismiss();
-                        if (onSaved != null) onSaved.run();
                     }
                 });
             }
@@ -841,5 +1013,117 @@ public class EnquiryDialogs {
 
     private static void toast(Activity act, String msg) {
         Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    private static String normName(String s) {
+        return s == null ? ""
+                : s.trim().replaceAll("\\s+", " ").toLowerCase(Locale.US);
+    }
+
+    private static String normPhone(String s) {
+        String d = s == null ? "" : s.replaceAll("[^0-9]", "");
+        while (d.length() > 9 && d.startsWith("0")) d = d.substring(1);
+        if (d.length() == 13 && d.startsWith("910")) d = d.substring(3);
+        else if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
+        return d;
+    }
+
+    private static boolean isActDead(Activity act) {
+        if (act == null || act.isFinishing()) return true;
+        return android.os.Build.VERSION.SDK_INT >= 17 && act.isDestroyed();
+    }
+
+    private static void showBlockDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            String title, String msg) {
+        if (isActDead(act)) return;
+        new AlertDialog.Builder(act, dialogTheme(p))
+                .setTitle(title)
+                .setMessage(msg)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private static String readEnqSyncUid(UserDb db, long id) {
+        android.database.Cursor c = db.getReadableDatabase().rawQuery(
+                "SELECT sync_uid FROM enquiries WHERE id = ? LIMIT 1",
+                new String[]{String.valueOf(id)});
+        try {
+            return c.moveToFirst() && c.getString(0) != null
+                    ? c.getString(0).trim() : "";
+        } catch (Exception e) { return ""; }
+        finally { c.close(); }
+    }
+
+    private static String peekNextEnqCode(UserDb db) {
+        int seq = 101;
+        android.database.sqlite.SQLiteDatabase sql =
+                db.getReadableDatabase();
+        android.database.Cursor c = sql.rawQuery(
+                "SELECT v FROM meta WHERE k = 'enq_seq' LIMIT 1", null);
+        try {
+            if (c.moveToFirst()) seq = Integer.parseInt(c.getString(0));
+        } catch (Exception ignored) {}
+        finally { c.close(); }
+        while (true) {
+            String cand = "ENQ-" + seq;
+            android.database.Cursor c2 = sql.rawQuery(
+                    "SELECT id FROM enquiries WHERE code = ? LIMIT 1",
+                    new String[]{cand});
+            boolean used;
+            try { used = c2.moveToFirst(); } finally { c2.close(); }
+            if (!used) return cand;
+            seq++;
+        }
+    }
+
+    private static void syncLocalNewIds(
+            Activity act, Enquiry ef, String newUid,
+            String initLogUid, long nowTs) {
+        UserDb dbUp = new UserDb(act);
+        try {
+            android.database.sqlite.SQLiteDatabase sql =
+                    dbUp.getWritableDatabase();
+            android.content.ContentValues ucv =
+                    new android.content.ContentValues();
+            ucv.put("sync_uid", newUid);
+            ucv.put("updated_at", nowTs);
+            ucv.put("deleted", 0);
+            sql.update("enquiries", ucv, "id = ?",
+                    new String[]{String.valueOf(ef.id)});
+            if (ef.remark != null && !ef.remark.trim().isEmpty()) {
+                android.content.ContentValues lcv =
+                        new android.content.ContentValues();
+                lcv.put("sync_uid", initLogUid);
+                lcv.put("enquiry_uid", newUid);
+                lcv.put("updated_at", nowTs);
+                lcv.put("deleted", 0);
+                sql.update("follow_up_logs", lcv, "enquiry_id = ?",
+                        new String[]{String.valueOf(ef.id)});
+            }
+            if (ef.code != null && ef.code.startsWith("ENQ-")) {
+                try {
+                    int n = Integer.parseInt(ef.code.substring(4));
+                    int cur = 101;
+                    android.database.Cursor mc = sql.rawQuery(
+                            "SELECT v FROM meta WHERE k = 'enq_seq' LIMIT 1",
+                            null);
+                    try {
+                        if (mc.moveToFirst())
+                            cur = Integer.parseInt(mc.getString(0));
+                    } catch (Exception ignored) {}
+                    finally { mc.close(); }
+                    if (n + 1 > cur) {
+                        android.content.ContentValues mv =
+                                new android.content.ContentValues();
+                        mv.put("k", "enq_seq");
+                        mv.put("v", String.valueOf(n + 1));
+                        sql.insertWithOnConflict("meta", null, mv,
+                                android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE);
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        finally { dbUp.close(); }
     }
 }

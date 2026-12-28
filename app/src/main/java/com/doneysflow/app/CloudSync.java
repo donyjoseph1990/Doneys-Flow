@@ -126,8 +126,10 @@ public class CloudSync {
                     boolean changed = syncUserProfile(db, ownerKey);
 
                     // 2. Push local records
-                    pushEnquiries(sqlDb, ownerKey);
-                    pushFollowUpLogs(sqlDb, ownerKey);
+                    java.util.HashSet<String> blk =
+                            new java.util.HashSet<String>();
+                    changed |= pushEnquiries(sqlDb, ownerKey, blk);
+                    changed |= pushFollowUpLogs(sqlDb, ownerKey, blk);
                     pushCustomers(sqlDb, ownerKey);
                     pushVehicles(sqlDb, ownerKey);
                     pushModifiedOptions(sqlDb, ownerKey);
@@ -187,7 +189,15 @@ public class CloudSync {
         httpUpsert("df_users", "owner_key", arr);
     }
 
-    private static void pushEnquiries(SQLiteDatabase d, String ownerKey) throws Exception {
+    private static boolean pushEnquiries(SQLiteDatabase d, String ownerKey,
+            java.util.HashSet<String> blk) throws Exception {
+        java.util.HashMap<String, Long> rUpd =
+                new java.util.HashMap<String, Long>();
+        java.util.HashSet<String> rDel =
+                new java.util.HashSet<String>();
+        fetchMeta("df_enquiries", ownerKey, rUpd, rDel);
+        java.util.ArrayList<String> mDel =
+                new java.util.ArrayList<String>();
         JSONArray batch = new JSONArray();
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, code, name, phone, model, city, source, finance, budget, "
@@ -197,6 +207,13 @@ public class CloudSync {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
                 if (uid.isEmpty()) continue;
+                if (rDel.contains(uid)) {
+                    blk.add(uid);
+                    if (c.getInt(17) == 0) mDel.add(uid);
+                    continue;
+                }
+                Long rt = rUpd.get(uid);
+                if (rt != null && rt >= c.getLong(16)) continue;
                 JSONObject o = new JSONObject();
                 o.put("sync_uid", uid);
                 o.put("owner_key", ownerKey);
@@ -222,7 +239,7 @@ public class CloudSync {
                 o.put("deleted", c.getInt(17));
                 batch.put(o);
                 if (batch.length() >= 40) {
-                    httpUpsert("df_enquiries", "sync_uid", batch);
+                    pushEnqSafe(batch, blk);
                     batch = new JSONArray();
                 }
             }
@@ -230,11 +247,20 @@ public class CloudSync {
             c.close();
         }
         if (batch.length() > 0) {
-            httpUpsert("df_enquiries", "sync_uid", batch);
+            pushEnqSafe(batch, blk);
         }
+            return markDel(d, "enquiries", "sync_uid", mDel, rUpd, true);
     }
 
-    private static void pushFollowUpLogs(SQLiteDatabase d, String ownerKey) throws Exception {
+    private static boolean pushFollowUpLogs(SQLiteDatabase d, String ownerKey,
+            java.util.HashSet<String> blk) throws Exception {
+        java.util.HashMap<String, Long> rUpd =
+                new java.util.HashMap<String, Long>();
+        java.util.HashSet<String> rDel =
+                new java.util.HashSet<String>();
+        fetchMeta("df_follow_up_logs", ownerKey, rUpd, rDel);
+        java.util.ArrayList<String> mDel =
+                new java.util.ArrayList<String>();
         JSONArray batch = new JSONArray();
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, enquiry_uid, log_date, status, remark, updated_at, COALESCE(deleted, 0) "
@@ -244,6 +270,13 @@ public class CloudSync {
                 String uid = safe(c.getString(0));
                 String eUid = safe(c.getString(1));
                 if (uid.isEmpty() || eUid.isEmpty()) continue;
+                if (blk.contains(eUid)) continue;
+                if (rDel.contains(uid)) {
+                    if (c.getInt(6) == 0) mDel.add(uid);
+                    continue;
+                }
+                Long rt = rUpd.get(uid);
+                if (rt != null && rt >= c.getLong(5)) continue;
                 JSONObject o = new JSONObject();
                 o.put("sync_uid", uid);
                 o.put("owner_key", ownerKey);
@@ -265,6 +298,7 @@ public class CloudSync {
         if (batch.length() > 0) {
             httpUpsert("df_follow_up_logs", "sync_uid", batch);
         }
+            return markDel(d, "follow_up_logs", "sync_uid", mDel, rUpd, false);
     }
 
     private static void pushCustomers(SQLiteDatabase d, String ownerKey) throws Exception {
@@ -397,7 +431,7 @@ public class CloudSync {
 
     private static boolean pullEnquiries(SQLiteDatabase d, String ownerKey) throws Exception {
         String url = SUPABASE_URL + "/rest/v1/df_enquiries?owner_key=eq."
-                + URLEncoder.encode(ownerKey, "UTF-8") + "&select=*&limit=2000";
+                + URLEncoder.encode(ownerKey, "UTF-8") + "&select=*&limit=5000";
         JSONArray arr = new JSONArray(httpGet(url));
         boolean changed = false;
         d.beginTransaction();
@@ -407,23 +441,34 @@ public class CloudSync {
                 String uid = safe(r.optString("sync_uid", ""));
                 if (uid.isEmpty()) continue;
                 long rUpd = r.optLong("updated_at", 0L);
-
-                long localId = -1;
-                long localUpd = -1;
-                Cursor c = d.rawQuery("SELECT id, updated_at FROM enquiries WHERE sync_uid = ? LIMIT 1",
+                int rDel = r.optInt("deleted", 0);
+                long localId = -1, localUpd = -1;
+                int localDel = 0;
+                Cursor c = d.rawQuery(
+                        "SELECT id, updated_at, COALESCE(deleted, 0) "
+                        + "FROM enquiries WHERE sync_uid = ? LIMIT 1",
                         new String[]{uid});
                 try {
                     if (c.moveToFirst()) {
                         localId = c.getLong(0);
                         localUpd = c.getLong(1);
+                        localDel = c.getInt(2);
                     }
-                } finally {
-                    c.close();
-                }
-
-                if (localId > 0 && localUpd >= rUpd) {
+                } finally { c.close(); }
+                if (rDel != 0) {
+                    if (localId > 0 && (localDel == 0 || rUpd > localUpd)) {
+                        ContentValues dv = new ContentValues();
+                        dv.put("deleted", 1);
+                        dv.put("updated_at", Math.max(localUpd, rUpd));
+                        d.update("enquiries", dv, "id = ?",
+                                new String[]{String.valueOf(localId)});
+                        d.update("follow_up_logs", dv, "enquiry_uid = ?",
+                                new String[]{uid});
+                        if (localDel == 0) changed = true;
+                    }
                     continue;
                 }
+                if (localId > 0 && localUpd >= rUpd) continue;
 
                 String code = safe(r.optString("code", ""));
                 if (localId < 0) {
@@ -450,7 +495,7 @@ public class CloudSync {
                     readExCv(cv, r);
                 cv.put("created_at", safe(r.optString("created_at", "")));
                 cv.put("updated_at", rUpd);
-                cv.put("deleted", r.optInt("deleted", 0));
+                cv.put("deleted", 0);
 
                 if (localId > 0) {
                     d.update("enquiries", cv, "id = ?", new String[]{String.valueOf(localId)});
@@ -490,7 +535,7 @@ public class CloudSync {
 
     private static boolean pullFollowUpLogs(SQLiteDatabase d, String ownerKey) throws Exception {
         String url = SUPABASE_URL + "/rest/v1/df_follow_up_logs?owner_key=eq."
-                + URLEncoder.encode(ownerKey, "UTF-8") + "&select=*&limit=2000";
+                + URLEncoder.encode(ownerKey, "UTF-8") + "&select=*&limit=5000";
         JSONArray arr = new JSONArray(httpGet(url));
         boolean changed = false;
         d.beginTransaction();
@@ -872,5 +917,72 @@ public class CloudSync {
         cv.put("allotted_by_name", safe(r.optString("allotted_by_name", "")));
         cv.put("allotted_at", safe(r.optString("allotted_at", "")));
         cv.put("prev_owner_name", safe(r.optString("prev_owner_name", "")));
+    }
+
+    private static void fetchMeta(
+            String tbl, String ownerKey,
+            java.util.HashMap<String, Long> upd,
+            java.util.HashSet<String> del) throws Exception {
+        String u = SUPABASE_URL + "/rest/v1/" + tbl
+                + "?owner_key=eq." + URLEncoder.encode(ownerKey, "UTF-8")
+                + "&select=sync_uid,updated_at,deleted&limit=5000";
+        JSONArray a = new JSONArray(httpGet(u));
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject r = a.getJSONObject(i);
+            String k = safe(r.optString("sync_uid", ""));
+            if (k.isEmpty()) continue;
+            upd.put(k, r.optLong("updated_at", 0L));
+            if (r.optInt("deleted", 0) != 0) del.add(k);
+        }
+    }
+
+    private static boolean markDel(
+            SQLiteDatabase d, String tbl, String col,
+            java.util.ArrayList<String> list,
+            java.util.HashMap<String, Long> upd, boolean logs) {
+        if (list.isEmpty()) return false;
+        d.beginTransaction();
+        try {
+            for (int i = 0; i < list.size(); i++) {
+                String uid = list.get(i);
+                Long rt = upd.get(uid);
+                ContentValues dv = new ContentValues();
+                dv.put("deleted", 1);
+                dv.put("updated_at", rt != null ? rt : System.currentTimeMillis());
+                d.update(tbl, dv, col + " = ?", new String[]{uid});
+                if (logs) d.update("follow_up_logs", dv,
+                        "enquiry_uid = ?", new String[]{uid});
+            }
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
+        return true;
+    }
+
+    private static boolean isDupErr(Exception ex) {
+        String m = ex == null || ex.getMessage() == null
+                ? "" : ex.getMessage().toLowerCase(Locale.US);
+        return m.contains("409") || m.contains("23505")
+                || m.contains("duplicate");
+    }
+
+    private static void pushEnqSafe(
+            JSONArray batch, java.util.HashSet<String> blk) throws Exception {
+        try {
+            httpUpsert("df_enquiries", "sync_uid", batch);
+        } catch (Exception ex) {
+            if (!isDupErr(ex)) throw ex;
+            for (int i = 0; i < batch.length(); i++) {
+                JSONObject o = batch.getJSONObject(i);
+                JSONArray one = new JSONArray();
+                one.put(o);
+                try {
+                    httpUpsert("df_enquiries", "sync_uid", one);
+                } catch (Exception e1) {
+                    if (!isDupErr(e1)) throw e1;
+                    String u = safe(o.optString("sync_uid", ""));
+                    if (!u.isEmpty()) blk.add(u);
+                }
+            }
+        }
     }
 }

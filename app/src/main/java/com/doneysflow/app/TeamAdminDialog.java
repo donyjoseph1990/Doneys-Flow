@@ -1732,9 +1732,9 @@ public class TeamAdminDialog {
             final Activity act, final ThemeEngine.Palette p,
             final State st, final String myKey, final String myName,
             final Runnable reload) {
-        final List<TeamAdminSync.TeamUser> targets = activeMembers(st, null);
+        final List<TeamAdminSync.TeamUser> targets = activeMembers(st, myKey);
         if (targets.isEmpty()) {
-            toast(act, "No active team members found"); return;
+            toast(act, "No other active team member available"); return;
         }
         String[] names = new String[targets.size()];
         for (int i = 0; i < targets.size(); i++)
@@ -1820,12 +1820,28 @@ public class TeamAdminDialog {
                         e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : "";
                         e.exchangeOwnership = exRef[0] ? exOwnRef[0] : "";
                         e.exchangeRemark = exRef[0] ? exF[4].getText().toString().trim() : "";
+                        final View saveBtn = v;
+                        saveBtn.setEnabled(false);
                         TeamAdminSync.createEnquiryForMemberAsync(
-                                e, toU.ownerKey, myKey, myName,
+                                e, toU.ownerKey, myKey, myName, st.viewerIsSuper,
                                 new TeamAdminSync.OpCallback() {
                             @Override public void onResult(boolean ok, String err) {
-                                toast(act, ok ? "Allotted (" + e.code + ")" : "Failed: " + err);
-                                if (ok) { dlg.dismiss(); reload.run(); }
+                                saveBtn.setEnabled(true);
+                                if (act.isFinishing()) return;
+                                if (android.os.Build.VERSION.SDK_INT >= 17
+                                        && act.isDestroyed()) return;
+                                if (ok) {
+                                    toast(act, "Allotted (" + e.code + ")");
+                                    dlg.dismiss(); reload.run();
+                                } else if (err != null && err.startsWith("DUP|")) {
+                                    new AlertDialog.Builder(act,
+                                            EnquiryDialogs.dialogTheme(p))
+                                            .setTitle("Duplicate Enquiry")
+                                            .setMessage(err.substring(4))
+                                            .setPositiveButton("OK", null).show();
+                                } else {
+                                    toast(act, "Failed: " + err);
+                                }
                             }
                         });
                     }
@@ -1858,7 +1874,17 @@ public class TeamAdminDialog {
                                 oldName, myKey, myName,
                                 new TeamAdminSync.OpCallback() {
                             @Override public void onResult(boolean ok, String err) {
-                                toast(act, ok ? "Allotted to " + toU.name : "Failed: " + err);
+                                if (ok && myKey != null
+                                        && myKey.equals(e.ownerKey)
+                                        && st.dbRef != null) {
+                                    TeamAdminSync.markLocalEnquiryDeleted(
+                                            st.dbRef, e.syncUid);
+                                }
+                                if (act.isFinishing()) return;
+                                if (android.os.Build.VERSION.SDK_INT >= 17
+                                        && act.isDestroyed()) return;
+                                toast(act, ok ? "Allotted to " + toU.name
+                                        : "Failed: " + err);
                                 if (ok) {
                                     reload.run();
                                     if (onChanged != null) onChanged.run();
