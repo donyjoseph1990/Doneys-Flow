@@ -25,17 +25,21 @@ public class TeamAdminSync {
     private static final String PREFS = "doneys_flow_prefs";
     private static final String KEY_ROLE_OWNER = "role_owner_key";
     private static final String KEY_ROLE_VAL = "role_value";
+    private static final String KEY_SUPER_VAL = "role_super";
 
     public static class AdminEntry {
         public long id;
         public String email = "", phone = "", note = "";
         public long createdAt;
+        public boolean isSuperAdmin;
     }
 
     public static class TeamUser {
         public String ownerKey = "", name = "", phone = "", email = "", role = "member";
         public long updatedAt;
         public boolean isAdmin;
+        public boolean isSuperAdmin;
+        public boolean isActive = true;
     }
 
     public static class TeamEnquiry {
@@ -46,6 +50,7 @@ public class TeamAdminSync {
         public boolean hasExchange = false;
         public String exchangeModel = "", exchangeYear = "", exchangeKm = "", exchangeValue = "";
         public String exchangeOwnership = "", exchangeRemark = "";
+        public String allottedByKey = "", allottedByName = "", allottedAt = "", prevOwnerName = "";
         public long updatedAt;
     }
 
@@ -79,6 +84,23 @@ public class TeamAdminSync {
         SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         return myKey.equals(sp.getString(KEY_ROLE_OWNER, ""))
                 && "admin".equalsIgnoreCase(sp.getString(KEY_ROLE_VAL, "member"));
+    }
+
+    public static boolean isSuperAdmin(Context ctx, UserDb db) {
+        if (ctx == null || db == null) return false;
+        String myKey = UserDb.computeOwnerKey(db.getSessionPhone(), db.getSessionEmail());
+        if (myKey == null || myKey.isEmpty()) return false;
+        SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return myKey.equals(sp.getString(KEY_ROLE_OWNER, ""))
+                && "admin".equalsIgnoreCase(sp.getString(KEY_ROLE_VAL, "member"))
+                && sp.getBoolean(KEY_SUPER_VAL, false);
+    }
+
+    private static void setCachedRoleEx(Context ctx, String ownerKey, boolean admin, boolean sup) {
+        ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_ROLE_OWNER, safe(ownerKey))
+                .putString(KEY_ROLE_VAL, admin ? "admin" : "member")
+                .putBoolean(KEY_SUPER_VAL, admin && sup).apply();
     }
 
     private static void setCachedRole(Context ctx, String ownerKey, boolean admin) {
@@ -127,7 +149,14 @@ public class TeamAdminSync {
                 try {
                     List<AdminEntry> admins = fetchAdminsRaw();
                     resolved = matchesAllowlist(myEmail, myPhone, admins);
-                    setCachedRole(appCtx, myKey, resolved);
+                    boolean isSup = false;
+                    for (int si = 0; si < admins.size(); si++) {
+                        AdminEntry ae = admins.get(si);
+                        if (!ae.isSuperAdmin) continue;
+                        if ((!normEmail(ae.email).isEmpty() && normEmail(ae.email).equals(normEmail(myEmail)))
+                                || (!normDigits(ae.phone).isEmpty() && phoneMatches(myPhone, ae.phone))) { isSup = true; break; }
+                    }
+                    setCachedRoleEx(appCtx, myKey, resolved, isSup);
                     String targetRole = resolved ? "admin" : "member";
                     JSONArray arr = new JSONArray(httpGet(base() + "/rest/v1/df_users?owner_key=eq."
                             + enc(myKey) + "&select=owner_key,name,phone,email,role,updated_at"));
@@ -146,14 +175,15 @@ public class TeamAdminSync {
         }).start();
     }
 
-    public static void fetchTeamDataAsync(final DataCallback cb) {
+    public static void fetchTeamDataAsync(final DataCallback cb) { fetchTeamDataAsync(true, cb); }
+    public static void fetchTeamDataAsync(final boolean viewerIsSuper, final DataCallback cb) {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
                     final TeamSnapshot snap = new TeamSnapshot();
                     snap.admins = fetchAdminsRaw();
                     JSONArray uArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_users?select=owner_key,name,phone,email,role,updated_at&order=name.asc"));
+                            + "/rest/v1/df_users?select=owner_key,name,phone,email,role,is_active,updated_at&order=name.asc"));
                     for (int i = 0; i < uArr.length(); i++) {
                         JSONObject r = uArr.getJSONObject(i);
                         TeamUser u = new TeamUser();
@@ -163,11 +193,13 @@ public class TeamAdminSync {
                         u.email = safe(r.optString("email", ""));
                         u.role = safe(r.optString("role", "member"));
                         u.updatedAt = r.optLong("updated_at", 0L);
+                        u.isActive = r.optInt("is_active", 1) != 0;
                         u.isAdmin = matchesAllowlist(u.email, u.phone, snap.admins);
+                        u.isSuperAdmin = matchesSuper(u.email, u.phone, snap.admins);
                         snap.users.add(u);
                     }
                     JSONArray eArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value,exchange_ownership,exchange_remark&order=updated_at.desc"));
+                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value,exchange_ownership,exchange_remark,allotted_by_key,allotted_by_name,allotted_at,prev_owner_name&order=updated_at.desc"));
                     for (int i = 0; i < eArr.length(); i++) {
                         JSONObject r = eArr.getJSONObject(i);
                         TeamEnquiry e = new TeamEnquiry();
@@ -190,6 +222,10 @@ public class TeamAdminSync {
                         e.exchangeValue = safe(r.optString("exchange_value", ""));
                         e.exchangeOwnership = safe(r.optString("exchange_ownership", ""));
                         e.exchangeRemark = safe(r.optString("exchange_remark", ""));
+                        e.allottedByKey = safe(r.optString("allotted_by_key", ""));
+                        e.allottedByName = safe(r.optString("allotted_by_name", ""));
+                        e.allottedAt = safe(r.optString("allotted_at", ""));
+                        e.prevOwnerName = safe(r.optString("prev_owner_name", ""));
                         e.createdAt = safe(r.optString("created_at", "")); e.updatedAt = r.optLong("updated_at", 0L);
                         snap.enquiries.add(e);
                     }
@@ -205,6 +241,7 @@ public class TeamAdminSync {
                         c.createdAt = safe(r.optString("created_at", "")); c.updatedAt = r.optLong("updated_at", 0L);
                         snap.customers.add(c);
                     }
+                    if (!viewerIsSuper) filterOutSuper(snap);
                     postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(true, snap, ""); } });
                 } catch (final Exception ex) {
                     postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(false, new TeamSnapshot(), safe(ex.getMessage())); } });
@@ -388,13 +425,17 @@ public class TeamAdminSync {
         o.put("exchange_km", safe(e.exchangeKm));
         o.put("exchange_value", safe(e.exchangeValue));
         o.put("exchange_ownership", safe(e.exchangeOwnership));
-        o.put("exchange_remark", safe(e.exchangeRemark)); o.put("created_at", e.createdAt);
+        o.put("exchange_remark", safe(e.exchangeRemark));
+        o.put("allotted_by_key", safe(e.allottedByKey));
+        o.put("allotted_by_name", safe(e.allottedByName));
+        o.put("allotted_at", safe(e.allottedAt));
+        o.put("prev_owner_name", safe(e.prevOwnerName)); o.put("created_at", e.createdAt);
         o.put("updated_at", now); o.put("deleted", deleted ? 1 : 0);
         return o;
     }
 
     private static List<AdminEntry> fetchAdminsRaw() throws Exception {
-        JSONArray arr = new JSONArray(httpGet(base() + "/rest/v1/df_admins?select=id,email,phone,note,created_at&order=id.asc"));
+        JSONArray arr = new JSONArray(httpGet(base() + "/rest/v1/df_admins?select=id,email,phone,note,created_at,is_super_admin&order=id.asc"));
         List<AdminEntry> list = new ArrayList<AdminEntry>();
         for (int i = 0; i < arr.length(); i++) {
             JSONObject r = arr.getJSONObject(i);
@@ -402,6 +443,7 @@ public class TeamAdminSync {
             a.id = r.optLong("id", 0L); a.email = safe(r.optString("email", ""));
             a.phone = safe(r.optString("phone", "")); a.note = safe(r.optString("note", ""));
             a.createdAt = r.optLong("created_at", 0L);
+            a.isSuperAdmin = r.optInt("is_super_admin", 0) == 1;
             list.add(a);
         }
         return list;
@@ -484,4 +526,294 @@ public class TeamAdminSync {
     }
     private static String safe(String s) { return s == null ? "" : s.trim(); }
     private static void postMain(Runnable r) { new Handler(Looper.getMainLooper()).post(r); }
+
+    private static boolean matchesSuper(
+            String email, String phone, List<AdminEntry> admins) {
+        String ne = normEmail(email);
+        for (int i = 0; i < admins.size(); i++) {
+            AdminEntry a = admins.get(i);
+            if (!a.isSuperAdmin) continue;
+            if ((!normEmail(a.email).isEmpty() && !ne.isEmpty()
+                    && normEmail(a.email).equals(ne))
+                    || (!normDigits(a.phone).isEmpty()
+                    && phoneMatches(phone, a.phone))) return true;
+        }
+        return false;
+    }
+
+    private static void filterOutSuper(TeamSnapshot snap) {
+        java.util.HashSet<String> hidden = new java.util.HashSet<String>();
+        for (int i = snap.users.size() - 1; i >= 0; i--) {
+            if (snap.users.get(i).isSuperAdmin) {
+                hidden.add(snap.users.get(i).ownerKey);
+                snap.users.remove(i);
+            }
+        }
+        for (int i = snap.enquiries.size() - 1; i >= 0; i--) {
+            if (hidden.contains(snap.enquiries.get(i).ownerKey))
+                snap.enquiries.remove(i);
+        }
+        for (int i = snap.customers.size() - 1; i >= 0; i--) {
+            if (hidden.contains(snap.customers.get(i).ownerKey))
+                snap.customers.remove(i);
+        }
+        for (int i = snap.admins.size() - 1; i >= 0; i--) {
+            if (snap.admins.get(i).isSuperAdmin) snap.admins.remove(i);
+        }
+    }
+
+    public static void createEnquiryForMemberAsync(
+            final TeamEnquiry e, final String targetKey,
+            final String actorKey, final String actorName,
+            final OpCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    long now = System.currentTimeMillis();
+                    e.syncUid = UUID.randomUUID().toString();
+                    e.ownerKey = safe(targetKey);
+                    e.allottedByKey = safe(actorKey);
+                    e.allottedByName = safe(actorName);
+                    e.allottedAt = EnquiryStore.todayIso();
+                    e.createdAt = EnquiryStore.todayIso();
+                    JSONArray ea = new JSONArray();
+                    ea.put(enqJson(e, now, false));
+                    httpUpsert("df_enquiries", "sync_uid", ea);
+                    if (!safe(e.remark).isEmpty()) {
+                        JSONObject lo = new JSONObject();
+                        lo.put("sync_uid", UUID.randomUUID().toString());
+                        lo.put("owner_key", e.ownerKey);
+                        lo.put("enquiry_uid", e.syncUid);
+                        lo.put("log_date", e.followUpDate);
+                        lo.put("status", e.status);
+                        lo.put("remark", e.remark);
+                        lo.put("updated_at", now);
+                        lo.put("deleted", 0);
+                        JSONArray la = new JSONArray(); la.put(lo);
+                        httpUpsert("df_follow_up_logs", "sync_uid", la);
+                    }
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(true, "");
+                    }});
+                } catch (final Exception ex) {
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(false, safe(ex.getMessage()));
+                    }});
+                }
+            }
+        }).start();
+    }
+
+    public static void allotEnquiryAsync(
+            final TeamEnquiry oldEnq, final String newKey,
+            final String oldOwnerName, final String actorKey,
+            final String actorName, final OpCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    long now = System.currentTimeMillis();
+                    if (oldEnq.ownerKey.equals(newKey)) {
+                        postMain(new Runnable() { @Override public void run() {
+                            if (cb != null) cb.onResult(true, "");
+                        }});
+                        return;
+                    }
+                    String oldUid = oldEnq.syncUid;
+                    String newUid = UUID.randomUUID().toString();
+                    JSONArray delArr = new JSONArray();
+                    delArr.put(enqJson(oldEnq, now, true));
+                    httpUpsert("df_enquiries", "sync_uid", delArr);
+
+                    TeamEnquiry copy = new TeamEnquiry();
+                    copy.syncUid = newUid; copy.ownerKey = newKey;
+                    copy.code = oldEnq.code; copy.name = oldEnq.name;
+                    copy.phone = oldEnq.phone; copy.model = oldEnq.model;
+                    copy.city = oldEnq.city; copy.source = oldEnq.source;
+                    copy.finance = oldEnq.finance; copy.budget = oldEnq.budget;
+                    copy.followUpDate = oldEnq.followUpDate;
+                    copy.nextFollowUpDate = oldEnq.nextFollowUpDate;
+                    copy.status = oldEnq.status; copy.remark = oldEnq.remark;
+                    copy.testDrive = oldEnq.testDrive;
+                    copy.homeMeet = oldEnq.homeMeet;
+                    copy.favorite = oldEnq.favorite;
+                    copy.hasExchange = oldEnq.hasExchange;
+                    copy.exchangeModel = oldEnq.exchangeModel;
+                    copy.exchangeYear = oldEnq.exchangeYear;
+                    copy.exchangeKm = oldEnq.exchangeKm;
+                    copy.exchangeValue = oldEnq.exchangeValue;
+                    copy.exchangeOwnership = oldEnq.exchangeOwnership;
+                    copy.exchangeRemark = oldEnq.exchangeRemark;
+                    copy.allottedByKey = safe(actorKey);
+                    copy.allottedByName = safe(actorName);
+                    copy.allottedAt = EnquiryStore.todayIso();
+                    copy.prevOwnerName = safe(oldOwnerName);
+                    copy.createdAt = oldEnq.createdAt;
+                    JSONArray newArr = new JSONArray();
+                    newArr.put(enqJson(copy, now + 1, false));
+                    httpUpsert("df_enquiries", "sync_uid", newArr);
+
+                    JSONArray oldLogs = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_follow_up_logs?enquiry_uid=eq."
+                            + enc(oldUid) + "&deleted=eq.0"));
+                    JSONArray delL = new JSONArray(), addL = new JSONArray();
+                    for (int i = 0; i < oldLogs.length(); i++) {
+                        JSONObject lo = oldLogs.getJSONObject(i);
+                        JSONObject dl = new JSONObject(lo.toString());
+                        dl.put("deleted", 1); dl.put("updated_at", now);
+                        delL.put(dl);
+                        JSONObject nl = new JSONObject(lo.toString());
+                        nl.put("sync_uid", UUID.randomUUID().toString());
+                        nl.put("owner_key", newKey);
+                        nl.put("enquiry_uid", newUid);
+                        nl.put("deleted", 0); nl.put("updated_at", now + 1);
+                        addL.put(nl);
+                    }
+                    upsertBatched("df_follow_up_logs", "sync_uid", delL);
+                    upsertBatched("df_follow_up_logs", "sync_uid", addL);
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(true, "");
+                    }});
+                } catch (final Exception ex) {
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(false, safe(ex.getMessage()));
+                    }});
+                }
+            }
+        }).start();
+    }
+
+    public static void setUserActiveAsync(
+            final TeamUser u, final boolean active, final OpCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("owner_key", u.ownerKey); o.put("name", u.name);
+                    o.put("phone", u.phone); o.put("email", u.email);
+                    o.put("role", u.role);
+                    o.put("is_active", active ? 1 : 0);
+                    o.put("updated_at", u.updatedAt);
+                    JSONArray arr = new JSONArray(); arr.put(o);
+                    httpUpsert("df_users", "owner_key", arr);
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(true, "");
+                    }});
+                } catch (final Exception ex) {
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(false, safe(ex.getMessage()));
+                    }});
+                }
+            }
+        }).start();
+    }
+
+    public static void transferAllDataAsync(
+            final TeamUser fromU, final TeamUser toU,
+            final String actorKey, final String actorName,
+            final boolean markInactive, final OpCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    long now = System.currentTimeMillis();
+                    String today = EnquiryStore.todayIso();
+                    JSONArray enqs = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_enquiries?owner_key=eq."
+                            + enc(fromU.ownerKey) + "&deleted=eq.0"));
+                    java.util.HashMap<String, String> idMap =
+                            new java.util.HashMap<String, String>();
+                    JSONArray delE = new JSONArray(), addE = new JSONArray();
+                    for (int i = 0; i < enqs.length(); i++) {
+                        JSONObject r = enqs.getJSONObject(i);
+                        String oldId = r.optString("sync_uid", "");
+                        String newId = UUID.randomUUID().toString();
+                        if (!oldId.isEmpty()) idMap.put(oldId, newId);
+                        JSONObject d0 = new JSONObject(r.toString());
+                        d0.put("deleted", 1); d0.put("updated_at", now);
+                        delE.put(d0);
+                        JSONObject n0 = new JSONObject(r.toString());
+                        n0.put("sync_uid", newId);
+                        n0.put("owner_key", toU.ownerKey);
+                        n0.put("prev_owner_name", fromU.name);
+                        n0.put("allotted_by_key", safe(actorKey));
+                        n0.put("allotted_by_name", safe(actorName));
+                        n0.put("allotted_at", today);
+                        n0.put("deleted", 0); n0.put("updated_at", now + 1);
+                        addE.put(n0);
+                    }
+                    upsertBatched("df_enquiries", "sync_uid", delE);
+                    upsertBatched("df_enquiries", "sync_uid", addE);
+
+                    JSONArray logs = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_follow_up_logs?owner_key=eq."
+                            + enc(fromU.ownerKey) + "&deleted=eq.0"));
+                    JSONArray delL = new JSONArray(), addL = new JSONArray();
+                    for (int i = 0; i < logs.length(); i++) {
+                        JSONObject r = logs.getJSONObject(i);
+                        String mapped = idMap.get(r.optString("enquiry_uid", ""));
+                        if (mapped == null) continue;
+                        JSONObject d0 = new JSONObject(r.toString());
+                        d0.put("deleted", 1); d0.put("updated_at", now);
+                        delL.put(d0);
+                        JSONObject n0 = new JSONObject(r.toString());
+                        n0.put("sync_uid", UUID.randomUUID().toString());
+                        n0.put("owner_key", toU.ownerKey);
+                        n0.put("enquiry_uid", mapped);
+                        n0.put("deleted", 0); n0.put("updated_at", now + 1);
+                        addL.put(n0);
+                    }
+                    upsertBatched("df_follow_up_logs", "sync_uid", delL);
+                    upsertBatched("df_follow_up_logs", "sync_uid", addL);
+
+                    JSONArray custs = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_customers?owner_key=eq."
+                            + enc(fromU.ownerKey) + "&deleted=eq.0"));
+                    JSONArray delC = new JSONArray(), addC = new JSONArray();
+                    for (int i = 0; i < custs.length(); i++) {
+                        JSONObject r = custs.getJSONObject(i);
+                        JSONObject d0 = new JSONObject(r.toString());
+                        d0.put("deleted", 1); d0.put("updated_at", now);
+                        delC.put(d0);
+                        JSONObject n0 = new JSONObject(r.toString());
+                        n0.put("sync_uid", UUID.randomUUID().toString());
+                        n0.put("owner_key", toU.ownerKey);
+                        n0.put("deleted", 0); n0.put("updated_at", now + 1);
+                        addC.put(n0);
+                    }
+                    upsertBatched("df_customers", "sync_uid", delC);
+                    upsertBatched("df_customers", "sync_uid", addC);
+
+                    if (markInactive) {
+                        JSONObject uo = new JSONObject();
+                        uo.put("owner_key", fromU.ownerKey);
+                        uo.put("name", fromU.name); uo.put("phone", fromU.phone);
+                        uo.put("email", fromU.email); uo.put("role", fromU.role);
+                        uo.put("is_active", 0); uo.put("updated_at", fromU.updatedAt);
+                        JSONArray ua = new JSONArray(); ua.put(uo);
+                        httpUpsert("df_users", "owner_key", ua);
+                    }
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(true, "");
+                    }});
+                } catch (final Exception ex) {
+                    postMain(new Runnable() { @Override public void run() {
+                        if (cb != null) cb.onResult(false, safe(ex.getMessage()));
+                    }});
+                }
+            }
+        }).start();
+    }
+
+    private static void upsertBatched(
+            String table, String onConflict, JSONArray all) throws Exception {
+        if (all == null || all.length() == 0) return;
+        JSONArray chunk = new JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            chunk.put(all.getJSONObject(i));
+            if (chunk.length() >= 40) {
+                httpUpsert(table, onConflict, chunk);
+                chunk = new JSONArray();
+            }
+        }
+        if (chunk.length() > 0) httpUpsert(table, onConflict, chunk);
+    }
 }

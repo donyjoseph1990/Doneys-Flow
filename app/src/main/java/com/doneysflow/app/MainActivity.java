@@ -381,14 +381,7 @@ public class MainActivity extends Activity {
                         },
                         refreshAndSync);
             } else {
-                inner = EnquiryViews.buildPlaceholderTab(this, "PHASE 3", "Records & Backup",
-                        "Full reports, tools & backups coming in Phase 3.",
-                        new String[]{
-                                "Horizontally scrollable column table view",
-                                "Car Loan EMI Calculator",
-                                "PDF share (WhatsApp / Email), CSV & TXT export",
-                                "SQLite DB export & restore"
-                        });
+                inner = RecordsExcelHelper.buildRecordsTab(this, db, store, refreshAndSync);
             }
 
             sv.addView(inner);
@@ -431,11 +424,40 @@ public class MainActivity extends Activity {
 
             @Override
             public void onLogout() {
-                db.clearWorkspaceData();
-                db.clearSession();
-                showAuth();
-                playFlowSplash();
-            }
+                        if (CloudSync.isBusy()) {
+                            android.widget.Toast.makeText(MainActivity.this, "Sync in progress, please wait...", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        final android.app.AlertDialog waitDlg = new android.app.AlertDialog.Builder(MainActivity.this)
+                                .setTitle("Syncing...")
+                                .setMessage("Saving your data to cloud before logout.")
+                                .setCancelable(false).create();
+                        waitDlg.show();
+                        CloudSync.syncNow(db, catalog, new CloudSync.SyncCallback() {
+                            @Override public void onComplete(boolean ok, boolean dataChanged, String message) {
+                                if (!isFinishing() && !isDestroyed() && waitDlg.isShowing()) waitDlg.dismiss();
+                                if (ok) {
+                                    db.clearWorkspaceData();
+                                    db.clearSession();
+                                    showAuth();
+                                    playFlowSplash();
+                                } else {
+                                    new android.app.AlertDialog.Builder(MainActivity.this)
+                                            .setTitle("Offline / Sync Failed")
+                                            .setMessage("Could not backup latest edits to cloud. Logout anyway? Unsynced local edits may be lost.")
+                                            .setNegativeButton("Cancel", null)
+                                            .setPositiveButton("Logout Anyway", new android.content.DialogInterface.OnClickListener() {
+                                                @Override public void onClick(android.content.DialogInterface di, int wh) {
+                                                    db.clearWorkspaceData();
+                                                    db.clearSession();
+                                                    showAuth();
+                                                    playFlowSplash();
+                                                }
+                                            }).show();
+                                }
+                            }
+                        });
+                    }
         });
         screenSlot.addView(v, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -579,5 +601,11 @@ public class MainActivity extends Activity {
             }
         });
         full.start();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        RecordsExcelHelper.handleActivityResult(this, requestCode, resultCode, data);
     }
 }

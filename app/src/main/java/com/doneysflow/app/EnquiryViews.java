@@ -320,6 +320,22 @@ public class EnquiryViews {
         top.addView(badges, bgLp);
         card.addView(top);
 
+        if (!e.allottedByName.isEmpty() || !e.prevOwnerName.isEmpty()) {
+            String at = "";
+            if (!e.allottedByName.isEmpty()) at = "Allotted by " + e.allottedByName;
+            if (!e.prevOwnerName.isEmpty()) {
+                if (!at.isEmpty()) at += " \u2022 ";
+                at += "Prev: " + e.prevOwnerName;
+            }
+            TextView tvAl = new TextView(act);
+            tvAl.setText(at);
+            tvAl.setTextColor(p.accent);
+            tvAl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            tvAl.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams aLp = UiKit.fullWidthLp(act, 4);
+            aLp.topMargin = UiKit.dp(act, 4);
+            card.addView(tvAl, aLp);
+        }
         LinearLayout dRow = new LinearLayout(act);
         dRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams dRowLp = UiKit.fullWidthLp(act, 8);

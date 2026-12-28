@@ -131,6 +131,10 @@ public class EnquiryStore {
         cv.put("exchange_value", safe(e.exchangeValue));
         cv.put("exchange_ownership", safe(e.exchangeOwnership));
         cv.put("exchange_remark", safe(e.exchangeRemark));
+        cv.put("allotted_by_key", safe(e.allottedByKey));
+        cv.put("allotted_by_name", safe(e.allottedByName));
+        cv.put("allotted_at", safe(e.allottedAt));
+        cv.put("prev_owner_name", safe(e.prevOwnerName));
         cv.put("created_at", safe(e.createdAt));
         cv.put("updated_at", now);
         cv.put("deleted", 0);
@@ -256,7 +260,7 @@ public class EnquiryStore {
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, created_at "
-                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
+                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Enquiry e = new Enquiry();
@@ -292,6 +296,14 @@ public class EnquiryStore {
                 e.exchangeOwnership = xo >= 0 ? safe(c.getString(xo)) : "";
                 int xr = c.getColumnIndex("exchange_remark");
                 e.exchangeRemark = xr >= 0 ? safe(c.getString(xr)) : "";
+                int ak = c.getColumnIndex("allotted_by_key");
+                e.allottedByKey = ak >= 0 ? safe(c.getString(ak)) : "";
+                int an = c.getColumnIndex("allotted_by_name");
+                e.allottedByName = an >= 0 ? safe(c.getString(an)) : "";
+                int aa = c.getColumnIndex("allotted_at");
+                e.allottedAt = aa >= 0 ? safe(c.getString(aa)) : "";
+                int po = c.getColumnIndex("prev_owner_name");
+                e.prevOwnerName = po >= 0 ? safe(c.getString(po)) : "";
                 e.createdAt = safe(c.getString(15));
                 list.add(e);
             }

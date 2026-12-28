@@ -14,7 +14,7 @@ import java.util.UUID;
 
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
-    private static final int DB_VERSION = 7;
+    private static final int DB_VERSION = 8;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
@@ -133,6 +133,11 @@ public class UserDb extends SQLiteOpenHelper {
     
         try { d.execSQL("ALTER TABLE enquiries ADD COLUMN exchange_ownership TEXT DEFAULT ''"); } catch (Exception ignored) {}
         try { d.execSQL("ALTER TABLE enquiries ADD COLUMN exchange_remark TEXT DEFAULT ''"); } catch (Exception ignored) {}
+    
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN allotted_by_key TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN allotted_by_name TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN allotted_at TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN prev_owner_name TEXT DEFAULT ''"); } catch (Exception ignored) {}
     }
 
     private void ensureColumn(SQLiteDatabase d, String table, String col, String def) {
@@ -284,6 +289,9 @@ public class UserDb extends SQLiteOpenHelper {
                 .edit()
                 .putBoolean("logged_in", false)
                 .remove("last_sync_text")
+                .remove("role_owner_key")
+                .remove("role_value")
+                .remove("role_super")
                 .apply();
     }
 

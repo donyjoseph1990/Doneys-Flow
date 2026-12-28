@@ -121,6 +121,7 @@ public class TeamAdminDialog {
         final State st = new State();
         final String myKey = UserDb.computeOwnerKey(db.getSessionPhone(), db.getSessionEmail());
         final String myName = db.getSessionName();
+        final boolean viewerIsSuper = TeamAdminSync.isSuperAdmin(act, db);
         final Dialog dlg = new Dialog(act, p.isLight
                 ? android.R.style.Theme_DeviceDefault_Light_NoActionBar
                 : android.R.style.Theme_DeviceDefault_NoActionBar);
@@ -204,7 +205,7 @@ public class TeamAdminDialog {
         reloadRef[0] = new Runnable() {
             @Override public void run() {
                 st.loading = true; st.error = ""; tvMeta.setText("Syncing with cloud..."); renderRef[0].run();
-                TeamAdminSync.fetchTeamDataAsync(new TeamAdminSync.DataCallback() {
+                TeamAdminSync.fetchTeamDataAsync(viewerIsSuper, new TeamAdminSync.DataCallback() {
                     @Override public void onResult(boolean ok, TeamAdminSync.TeamSnapshot snap, String error) {
                         if (!dlg.isShowing() || act.isFinishing() || act.isDestroyed()) return;
                         st.loading = false;
@@ -253,7 +254,7 @@ public class TeamAdminDialog {
                 if (st.loading && st.snap.users.isEmpty()) { content.addView(infoCard(act, p, "Loading...", "Fetching team records.")); return; }
                 if (!st.error.isEmpty()) { content.addView(infoCard(act, p, "Could not load team data", st.error)); return; }
                 if ("members".equals(st.tab)) renderMembers(act, db, p, st, myKey, myName, content, renderRef[0], reloadRef[0]);
-                else if ("enquiries".equals(st.tab)) renderEnquiries(act, p, st, content, renderRef[0], reloadRef[0], onChanged);
+                else if ("enquiries".equals(st.tab)) renderEnquiries(act, p, st, myKey, myName, content, renderRef[0], reloadRef[0], onChanged);
                 else renderCustomers(act, p, st, content, renderRef[0], reloadRef[0], onChanged);
             }
         };
@@ -266,11 +267,19 @@ public class TeamAdminDialog {
     private static void renderMembers(final Activity act, final UserDb db, final ThemeEngine.Palette p,
                                       final State st, final String myKey, final String myName,
                                       LinearLayout content, final Runnable render, final Runnable reload) {
-        TextView btnAddAdmin = EnquiryViews.filledChip(act, p, "+ Add Admin",
-                new View.OnClickListener() { @Override public void onClick(View v) { showAddAdminDialog(act, p, myName, reload); } });
-        LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        addLp.bottomMargin = UiKit.dp(act, 12);
-        content.addView(btnAddAdmin, addLp);
+        HorizontalScrollView topHs = new HorizontalScrollView(act); topHs.setHorizontalScrollBarEnabled(false);
+        LinearLayout topActs = new LinearLayout(act); topActs.setOrientation(LinearLayout.HORIZONTAL);
+        topActs.addView(EnquiryViews.filledChip(act, p, "+ New Enquiry", new View.OnClickListener() {
+            @Override public void onClick(View v) { showNewAllotDialog(act, p, st, myKey, myName, reload); }
+        }), actMargin(act));
+        topActs.addView(EnquiryViews.outlinedChip(act, p, "Export Excel", new View.OnClickListener() {
+            @Override public void onClick(View v) { RecordsExcelHelper.exportTeamExcel(act, st.snap); }
+        }), actMargin(act));
+        topActs.addView(EnquiryViews.outlinedChip(act, p, "+ Add Admin", new View.OnClickListener() {
+            @Override public void onClick(View v) { showAddAdminDialog(act, p, myName, reload); }
+        }));
+        topHs.addView(topActs);
+        content.addView(topHs, UiKit.fullWidthLp(act, 12));
         content.addView(UiKit.label(act, "TEAM MEMBERS (" + st.snap.users.size() + ")"), UiKit.fullWidthLp(act, 6));
 
         if (st.snap.users.isEmpty()) {
@@ -310,6 +319,12 @@ public class TeamAdminDialog {
 
                 int rBg = u.isAdmin ? Color.argb(p.isLight ? 32 : 52, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)) : p.inputBg;
                 top.addView(badge(act, u.isAdmin ? "ADMIN" : "MEMBER", rBg, u.isAdmin ? p.accent : p.subtext));
+                if (!u.isActive) {
+                    int iBg = Color.argb(44, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+                    LinearLayout.LayoutParams ib = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ib.leftMargin = UiKit.dp(act, 5);
+                    top.addView(badge(act, "INACTIVE", iBg, p.err), ib);
+                }
                 card.addView(top);
 
                 TextView tvStats = new TextView(act);
@@ -318,6 +333,7 @@ public class TeamAdminDialog {
                 LinearLayout.LayoutParams sLp = UiKit.fullWidthLp(act, 10); sLp.topMargin = UiKit.dp(act, 8);
                 card.addView(tvStats, sLp);
 
+                HorizontalScrollView mHs = new HorizontalScrollView(act); mHs.setHorizontalScrollBarEnabled(false);
                 LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
                 acts.addView(actionBtn(act, "View Leads (" + total + ")", p.accent, EnquiryViews.onAccentColor(p.accent), 0,
                         new View.OnClickListener() { @Override public void onClick(View v) { st.ownerFilter = u.ownerKey; st.tab = "enquiries"; render.run(); } }), actMargin(act));
@@ -342,7 +358,22 @@ public class TeamAdminDialog {
                                 }
                             }));
                 }
-                card.addView(acts);
+                acts.addView(actionBtn(act, "Transfer Data", p.inputBg, p.accent, p.accent, new View.OnClickListener() {
+                    @Override public void onClick(View v) { showTransferDialog(act, p, st, u, myKey, myName, reload); }
+                }), actMargin(act));
+                if (!isSelf) {
+                    final boolean nextAct = !u.isActive;
+                    int acBg = nextAct ? p.inputBg : Color.argb(38, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+                    acts.addView(actionBtn(act, nextAct ? "Reactivate" : "Mark Inactive", acBg, nextAct ? p.ok : p.err, nextAct ? p.ok : 0, new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            TeamAdminSync.setUserActiveAsync(u, nextAct, new TeamAdminSync.OpCallback() {
+                                @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Status updated" : "Failed: " + err); if (ok) reload.run(); }
+                            });
+                        }
+                    }), actMargin(act));
+                }
+                mHs.addView(acts);
+                card.addView(mHs);
                 content.addView(card, UiKit.fullWidthLp(act, 10));
             }
         }
@@ -350,8 +381,17 @@ public class TeamAdminDialog {
     }
 
     private static void renderEnquiries(final Activity act, final ThemeEngine.Palette p, final State st,
+                                        final String myKey, final String myName,
                                         LinearLayout content, final Runnable render, final Runnable reload, final Runnable onChanged) {
         addOwnerChips(act, p, st, true, content, render);
+        LinearLayout eTop = new LinearLayout(act); eTop.setOrientation(LinearLayout.HORIZONTAL);
+        eTop.addView(EnquiryViews.filledChip(act, p, "+ Allot New", new View.OnClickListener() {
+            @Override public void onClick(View v) { showNewAllotDialog(act, p, st, myKey, myName, reload); }
+        }), actMargin(act));
+        eTop.addView(EnquiryViews.outlinedChip(act, p, "Export Excel", new View.OnClickListener() {
+            @Override public void onClick(View v) { RecordsExcelHelper.exportTeamExcel(act, st.snap); }
+        }));
+        content.addView(eTop, UiKit.fullWidthLp(act, 8));
         LinearLayout sortRow = new LinearLayout(act); sortRow.setOrientation(LinearLayout.HORIZONTAL);
         String sortLabel = "next_asc".equals(st.enqSort) ? "Soonest" : "name".equals(st.enqSort) ? "A\u2013Z" : "Latest";
         sortRow.addView(EnquiryViews.outlinedChip(act, p, "Sort: " + sortLabel, new View.OnClickListener() {
@@ -455,7 +495,7 @@ public class TeamAdminDialog {
             content.addView(ec);
             return;
         }
-        for (int i = 0; i < shown.size(); i++) content.addView(buildEnquiryCard(act, p, st, shown.get(i), reload, onChanged), UiKit.fullWidthLp(act, 10));
+        for (int i = 0; i < shown.size(); i++) content.addView(buildEnquiryCard(act, p, st, myKey, myName, shown.get(i), reload, onChanged), UiKit.fullWidthLp(act, 10));
     }
 
     private static void renderCustomers(final Activity act, final ThemeEngine.Palette p, final State st,
@@ -524,7 +564,13 @@ public class TeamAdminDialog {
             } else { card.addView(new View(act), new LinearLayout.LayoutParams(1, UiKit.dp(act, 8))); }
 
             LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
-            acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
+            acts.addView(actionBtn(act, "Allot", p.inputBg, p.accent, p.accent,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showAllotSingleDialog(act, p, st, e, myKey, myName, reload, onChanged);
+                    }
+                }), actMargin(act));
+        acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
             acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.openWhatsApp(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
             acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { showEditCustomerDialog(act, p, cu, reload, onChanged); } }), actMargin(act));
             int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
@@ -548,7 +594,8 @@ public class TeamAdminDialog {
 
     private static LinearLayout buildEnquiryCard(
             final Activity act, final ThemeEngine.Palette p,
-            final State st, final TeamAdminSync.TeamEnquiry e,
+            final State st, final String myKey, final String myName,
+            final TeamAdminSync.TeamEnquiry e,
             final Runnable reload, final Runnable onChanged) {
         String dk = dueKind(e);
         boolean isOv = "overdue".equals(dk);
@@ -630,12 +677,13 @@ public class TeamAdminDialog {
         bdWrap.leftMargin = UiKit.dp(act, 6);
         top.addView(bd, bdWrap);
         card.addView(top);
-        addEnqCardBody(act, p, card, e, reload, onChanged);
+        addEnqCardBody(act, p, st, myKey, myName, card, e, reload, onChanged);
         return card;
     }
 
     private static void addEnqCardBody(
             final Activity act, final ThemeEngine.Palette p,
+            final State st, final String myKey, final String myName,
             LinearLayout card, final TeamAdminSync.TeamEnquiry e,
             final Runnable reload, final Runnable onChanged) {
         LinearLayout dRow = new LinearLayout(act);
@@ -648,6 +696,14 @@ public class TeamAdminDialog {
         LinearLayout.LayoutParams rb = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         rb.leftMargin = UiKit.dp(act, 4);
+        if (!e.allottedByName.isEmpty() || !e.prevOwnerName.isEmpty()) {
+            String at = e.allottedByName.isEmpty() ? "" : "Allotted by " + e.allottedByName;
+            if (!e.prevOwnerName.isEmpty()) at += (at.isEmpty() ? "" : " \u2022 ") + "Prev: " + e.prevOwnerName;
+            TextView tvA = new TextView(act); tvA.setText(at); tvA.setTextColor(p.accent);
+            tvA.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); tvA.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams aLp = UiKit.fullWidthLp(act, 4); aLp.topMargin = UiKit.dp(act, 6);
+            card.addView(tvA, aLp);
+        }
         dRow.addView(miniBox(act, p, "FOLLOW-UP",
                 EnquiryStore.formatDate(e.followUpDate)), lb);
         dRow.addView(miniBox(act, p, "NEXT FOLLOW-UP",
@@ -700,11 +756,12 @@ public class TeamAdminDialog {
             }
         }), y2);
         card.addView(yn, UiKit.fullWidthLp(act, 10));
-        addEnqCardActions(act, p, card, e, reload, onChanged);
+        addEnqCardActions(act, p, st, myKey, myName, card, e, reload, onChanged);
     }
 
     private static void addEnqCardActions(
             final Activity act, final ThemeEngine.Palette p,
+            final State st, final String myKey, final String myName,
             LinearLayout card, final TeamAdminSync.TeamEnquiry e,
             final Runnable reload, final Runnable onChanged) {
         HorizontalScrollView hs = new HorizontalScrollView(act);
@@ -1616,6 +1673,226 @@ public class TeamAdminDialog {
                         ? root.getResources().getDimensionPixelSize(resId)
                         : UiKit.dp(root.getContext(), 28);
                 if (stH > 0) root.setPadding(0, stH, 0, 0);
+            }
+        });
+    }
+
+    private static List<TeamAdminSync.TeamUser> activeMembers(
+            State st, String excludeKey) {
+        List<TeamAdminSync.TeamUser> out =
+                new ArrayList<TeamAdminSync.TeamUser>();
+        for (int i = 0; i < st.snap.users.size(); i++) {
+            TeamAdminSync.TeamUser u = st.snap.users.get(i);
+            if (!u.isActive) continue;
+            if (excludeKey != null && excludeKey.equals(u.ownerKey)) continue;
+            out.add(u);
+        }
+        return out;
+    }
+
+    private static String nextAdminCode(State st) {
+        int max = 100;
+        for (int i = 0; i < st.snap.enquiries.size(); i++) {
+            String c = st.snap.enquiries.get(i).code;
+            if (c != null && c.startsWith("EA-")) {
+                try {
+                    int v = Integer.parseInt(c.substring(3));
+                    if (v > max) max = v;
+                } catch (Exception ignored) {}
+            }
+        }
+        return "EA-" + (max + 1);
+    }
+
+    private static void showNewAllotDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            final State st, final String myKey, final String myName,
+            final Runnable reload) {
+        final List<TeamAdminSync.TeamUser> targets = activeMembers(st, null);
+        if (targets.isEmpty()) {
+            toast(act, "No active team members found"); return;
+        }
+        String[] names = new String[targets.size()];
+        for (int i = 0; i < targets.size(); i++)
+            names[i] = targets.get(i).name + " (" + targets.get(i).phone + ")";
+
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 14));
+        sv.addView(form);
+
+        final Spinner spTo = styledSpinner(act, p, names, names[0]);
+        final EditText etNm = UiKit.input(act, "Customer Name *",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final EditText etPh = UiKit.input(act, "Mobile Number *",
+                InputType.TYPE_CLASS_PHONE);
+        final EditText etMd = UiKit.input(act, "Car Model / Variant *",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final Spinner spSt = styledSpinner(act, p,
+                EnquiryDialogs.STATUS_LIST, "Warm");
+        final EditText etRm = UiKit.input(act, "Initial Remark",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etRm.setSingleLine(false); etRm.setMinLines(2);
+        etRm.setGravity(Gravity.TOP | Gravity.START);
+        final EditText etCt = UiKit.input(act, "City (optional)",
+                InputType.TYPE_CLASS_TEXT);
+        final String[] nx = {EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 2)};
+        final TextView nxB = dateButton(act, p, EnquiryStore.formatDate(nx[0]));
+        nxB.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                pickDate(act, p, nx[0], nxB, nx);
+            }
+        });
+
+        addField(act, form, "Allot To Team Member *", spTo);
+        addField(act, form, "Customer Name *", etNm);
+        addField(act, form, "Phone *", etPh);
+        addField(act, form, "Car Model *", etMd);
+        addField(act, form, "Status", spSt);
+        addField(act, form, "Next Follow-up Date", nxB);
+        form.addView(quickDaysRow(act, p, nxB, nx));
+        addField(act, form, "Remark", etRm);
+        final boolean[] exRef = {false};
+        final EditText[] exF = new EditText[5];
+        final String[] exOwnRef = {""};
+        ExchangeHelper.attachForm(act, p, form, exRef, exF, exOwnRef,
+                "", "", "", "", "", "");
+        addField(act, form, "City", etCt);
+
+        final AlertDialog dlg = new AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("New Enquiry & Allot").setView(sv)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Create & Allot", null).create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String nm = etNm.getText().toString().trim();
+                        String ph = etPh.getText().toString().trim();
+                        String md = etMd.getText().toString().trim();
+                        if (nm.isEmpty() || ph.isEmpty() || md.isEmpty()) {
+                            toast(act, "Enter Name, Phone & Model"); return;
+                        }
+                        TeamAdminSync.TeamUser toU = targets.get(
+                                spTo.getSelectedItemPosition());
+                        TeamAdminSync.TeamEnquiry e = new TeamAdminSync.TeamEnquiry();
+                        e.code = nextAdminCode(st);
+                        e.name = nm; e.phone = ph; e.model = md;
+                        e.city = etCt.getText().toString().trim();
+                        e.status = EnquiryDialogs.STATUS_LIST[
+                                spSt.getSelectedItemPosition()];
+                        e.followUpDate = EnquiryStore.todayIso();
+                        e.nextFollowUpDate = nx[0];
+                        e.remark = etRm.getText().toString().trim();
+                        e.hasExchange = exRef[0];
+                        e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : "";
+                        e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : "";
+                        e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : "";
+                        e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : "";
+                        e.exchangeOwnership = exRef[0] ? exOwnRef[0] : "";
+                        e.exchangeRemark = exRef[0] ? exF[4].getText().toString().trim() : "";
+                        TeamAdminSync.createEnquiryForMemberAsync(
+                                e, toU.ownerKey, myKey, myName,
+                                new TeamAdminSync.OpCallback() {
+                            @Override public void onResult(boolean ok, String err) {
+                                toast(act, ok ? "Allotted (" + e.code + ")" : "Failed: " + err);
+                                if (ok) { dlg.dismiss(); reload.run(); }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private static void showAllotSingleDialog(
+            final Activity act, final ThemeEngine.Palette p, final State st,
+            final TeamAdminSync.TeamEnquiry e, final String myKey,
+            final String myName, final Runnable reload,
+            final Runnable onChanged) {
+        final List<TeamAdminSync.TeamUser> targets =
+                activeMembers(st, e.ownerKey);
+        if (targets.isEmpty()) {
+            toast(act, "No other active member available"); return;
+        }
+        String[] labels = new String[targets.size()];
+        for (int i = 0; i < targets.size(); i++)
+            labels[i] = targets.get(i).name + " (" + targets.get(i).phone + ")";
+        final String oldName = ownerName(st.snap, e.ownerKey);
+        new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Allot " + e.code + " to:")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        final TeamAdminSync.TeamUser toU = targets.get(w);
+                        TeamAdminSync.allotEnquiryAsync(e, toU.ownerKey,
+                                oldName, myKey, myName,
+                                new TeamAdminSync.OpCallback() {
+                            @Override public void onResult(boolean ok, String err) {
+                                toast(act, ok ? "Allotted to " + toU.name : "Failed: " + err);
+                                if (ok) {
+                                    reload.run();
+                                    if (onChanged != null) onChanged.run();
+                                }
+                            }
+                        });
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private static void showTransferDialog(
+            final Activity act, final ThemeEngine.Palette p, final State st,
+            final TeamAdminSync.TeamUser fromU, final String myKey,
+            final String myName, final Runnable reload) {
+        final List<TeamAdminSync.TeamUser> targets =
+                activeMembers(st, fromU.ownerKey);
+        if (targets.isEmpty()) {
+            toast(act, "No other active member to transfer to"); return;
+        }
+        String[] labels = new String[targets.size()];
+        for (int i = 0; i < targets.size(); i++)
+            labels[i] = targets.get(i).name + " (" + targets.get(i).phone + ")";
+        new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Transfer all data from " + fromU.name + " to:")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        final TeamAdminSync.TeamUser toU = targets.get(w);
+                        new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p))
+                                .setTitle("Confirm Transfer")
+                                .setMessage("Move ALL enquiries, logs & customers from "
+                                        + fromU.name + " to " + toU.name + "?")
+                                .setNegativeButton("Cancel", null)
+                                .setNeutralButton("Transfer Only",
+                                        new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface d2, int w2) {
+                                        runTransfer(act, fromU, toU, myKey, myName, false, reload);
+                                    }
+                                })
+                                .setPositiveButton("Transfer & Deactivate",
+                                        new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface d2, int w2) {
+                                        runTransfer(act, fromU, toU, myKey, myName, true, reload);
+                                    }
+                                }).show();
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private static void runTransfer(
+            final Activity act, TeamAdminSync.TeamUser fromU,
+            final TeamAdminSync.TeamUser toU, String myKey, String myName,
+            boolean markInactive, final Runnable reload) {
+        toast(act, "Transferring data...");
+        TeamAdminSync.transferAllDataAsync(fromU, toU, myKey, myName,
+                markInactive, new TeamAdminSync.OpCallback() {
+            @Override public void onResult(boolean ok, String err) {
+                toast(act, ok ? "Transferred to " + toU.name : "Failed: " + err);
+                if (ok) reload.run();
             }
         });
     }

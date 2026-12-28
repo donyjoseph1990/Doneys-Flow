@@ -24,6 +24,10 @@ public class Enquiry {
     public String exchangeValue = "";
     public String exchangeOwnership = "";
     public String exchangeRemark = "";
+    public String allottedByKey = "";
+    public String allottedByName = "";
+    public String allottedAt = "";
+    public String prevOwnerName = "";
     public String createdAt = "";
 
     public static class FollowUpLog {
