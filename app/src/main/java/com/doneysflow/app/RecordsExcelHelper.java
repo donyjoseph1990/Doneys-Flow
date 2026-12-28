@@ -136,60 +136,38 @@ public class RecordsExcelHelper {
         imCard.addView(btnTpl, tLp);
         body.addView(imCard, UiKit.fullWidthLp(act, 12));
 
-        LinearLayout toolCard = makeCard(act, p);
-        toolCard.addView(cardTitle(act, p, "Tools & PDF Reports"));
-        toolCard.addView(cardDesc(act, p,
-                "Calculate showroom loan EMI or share full enquiries "
-                + "report as PDF (Malayalam supported)."),
+        LinearLayout emiCard = makeCard(act, p);
+        emiCard.addView(cardTitle(act, p, "Car Loan EMI Calculator"));
+        emiCard.addView(cardDesc(act, p,
+                "Estimate monthly EMI, interest & total payable "
+                + "(with exchange value deduction)."),
                 topMargin(act, 14, 4));
-        Button btnEmi = UiKit.primaryButton(act, "Car Loan EMI Calculator");
+        Button btnEmi = UiKit.primaryButton(act, "Open EMI Calculator");
         btnEmi.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 EmiCalculatorDialog.show(act);
             }
         });
-        toolCard.addView(btnEmi, new LinearLayout.LayoutParams(
+        emiCard.addView(btnEmi, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
-        TextView btnPdf = EnquiryViews.outlinedChip(act, p,
-                "Share / Save Enquiries Report (PDF)",
-                new View.OnClickListener() {
+        body.addView(emiCard, UiKit.fullWidthLp(act, 12));
+
+        LinearLayout pdfCard = makeCard(act, p);
+        pdfCard.addView(cardTitle(act, p, "PDF Report"));
+        pdfCard.addView(cardDesc(act, p,
+                "Share or save your full enquiries report as a PDF "
+                + "(Malayalam text supported)."),
+                topMargin(act, 14, 4));
+        Button btnPdf = UiKit.primaryButton(act,
+                "Share / Save Enquiries Report (PDF)");
+        btnPdf.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 PdfShareHelper.showReportPdfOptions(act, db, store);
             }
         });
-        btnPdf.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams pLp = UiKit.fullWidthLp(act, 0);
-        pLp.topMargin = UiKit.dp(act, 10);
-        toolCard.addView(btnPdf, pLp);
-        body.addView(toolCard, UiKit.fullWidthLp(act, 12));
-
-        LinearLayout dbCard = makeCard(act, p);
-        dbCard.addView(cardTitle(act, p, "Database Backup (.db)"));
-        dbCard.addView(cardDesc(act, p,
-                "Save a complete local SQLite backup or restore "
-                + "from a .db file (merges safely into your account)."),
-                topMargin(act, 14, 4));
-        Button btnDbExp = UiKit.primaryButton(act,
-                "Export SQLite Backup (.db)");
-        btnDbExp.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                DbBackupHelper.launchExport(act, db);
-            }
-        });
-        dbCard.addView(btnDbExp, new LinearLayout.LayoutParams(
+        pdfCard.addView(btnPdf, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
-        TextView btnDbImp = EnquiryViews.outlinedChip(act, p,
-                "Restore SQLite Backup (.db)",
-                new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                DbBackupHelper.launchRestore(act, db, onRefresh);
-            }
-        });
-        btnDbImp.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams diLp = UiKit.fullWidthLp(act, 0);
-        diLp.topMargin = UiKit.dp(act, 10);
-        dbCard.addView(btnDbImp, diLp);
-        body.addView(dbCard, UiKit.fullWidthLp(act, 12));
+        body.addView(pdfCard, UiKit.fullWidthLp(act, 12));
 
         TextView btnRef = EnquiryViews.outlinedChip(act, p,
                 "Sync & Refresh Data", new View.OnClickListener() {

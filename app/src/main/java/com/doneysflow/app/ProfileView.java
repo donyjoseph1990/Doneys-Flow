@@ -403,6 +403,44 @@ public class ProfileView {
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         card.addView(tv, UiKit.fullWidthLp(act, 14));
+        
+        LinearLayout dpCard = new LinearLayout(act);
+        dpCard.setOrientation(LinearLayout.HORIZONTAL);
+        dpCard.setGravity(Gravity.CENTER_VERTICAL);
+        dpCard.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
+        dpCard.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 16)));
+        String myKeyDp = db.getOwnerKey();
+        View avView = AvatarHelper.buildAvatarView(act, p, myKeyDp, db.getSessionName(), AvatarHelper.getCached(act, myKeyDp), 58);
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(UiKit.dp(act, 58), UiKit.dp(act, 58));
+        avLp.rightMargin = UiKit.dp(act, 12);
+        dpCard.addView(avView, avLp);
+        LinearLayout dpCol = new LinearLayout(act); dpCol.setOrientation(LinearLayout.VERTICAL);
+        TextView dpTitle = new TextView(act);
+        dpTitle.setText(db.getSessionName()); dpTitle.setTextColor(p.text);
+        dpTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        dpTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        dpCol.addView(dpTitle);
+        LinearLayout dpBtns = new LinearLayout(act); dpBtns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams dpbLp = UiKit.fullWidthLp(act, 0); dpbLp.topMargin = UiKit.dp(act, 8);
+        TextView btnPhoto = EnquiryViews.filledChip(act, p, "Change DP", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                AvatarHelper.showOptions(act, db, new Runnable() {
+                    @Override public void run() { listener.onThemeChanged(); }
+                });
+            }
+        });
+        LinearLayout.LayoutParams bpLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bpLp.rightMargin = UiKit.dp(act, 6);
+        dpBtns.addView(btnPhoto, bpLp);
+        TextView btnTeam = EnquiryViews.outlinedChip(act, p, "Team", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                AvatarHelper.showDirectoryDialog(act, db);
+            }
+        });
+        dpBtns.addView(btnTeam);
+        dpCol.addView(dpBtns, dpbLp);
+        dpCard.addView(dpCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        body.addView(dpCard, Math.min(1, body.getChildCount()));
         return card;
     }
 

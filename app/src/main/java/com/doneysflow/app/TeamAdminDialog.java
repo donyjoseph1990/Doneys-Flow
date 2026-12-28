@@ -277,7 +277,12 @@ public class TeamAdminDialog {
         }), actMargin(act));
         topActs.addView(EnquiryViews.outlinedChip(act, p, "+ Add Admin", new View.OnClickListener() {
             @Override public void onClick(View v) { showAddAdminDialog(act, p, myName, reload); }
-        }));
+        }), actMargin(act));
+        if (TeamAdminSync.isSuperAdmin(act, db)) {
+            topActs.addView(EnquiryViews.outlinedChip(act, p, "Edit Footer", new View.OnClickListener() {
+                @Override public void onClick(View v) { AppConfigHelper.showEditDialog(act, db); }
+            }));
+        }
         topHs.addView(topActs);
         content.addView(topHs, UiKit.fullWidthLp(act, 12));
         content.addView(UiKit.label(act, "TEAM MEMBERS (" + st.snap.users.size() + ")"), UiKit.fullWidthLp(act, 6));
@@ -315,6 +320,10 @@ public class TeamAdminDialog {
                 tvContact.setText(u.phone + (u.email.isEmpty() ? "" : " \u2022 " + u.email));
                 tvContact.setTextColor(p.subtext); tvContact.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
                 info.addView(tvContact);
+                View uAv = AvatarHelper.buildAvatarView(act, p, u.ownerKey, u.name, u.avatarB64, 42);
+                LinearLayout.LayoutParams uAvLp = new LinearLayout.LayoutParams(UiKit.dp(act, 42), UiKit.dp(act, 42));
+                uAvLp.rightMargin = UiKit.dp(act, 10);
+                top.addView(uAv, uAvLp);
                 top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 int rBg = u.isAdmin ? Color.argb(p.isLight ? 32 : 52, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)) : p.inputBg;

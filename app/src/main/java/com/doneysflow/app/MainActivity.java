@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private FrameLayout screenSlot;
     private View navDivider;
     private LinearLayout bottomNav;
+    private LinearLayout footerRibbon;
     private FrameLayout splashLayer;
     private FlowWaveView splashWave;
 
@@ -114,6 +115,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         verifySessionActive();
+        AppConfigHelper.refreshAsync(this, db);
         if (db != null && db.isLoggedIn()) {
             long now = System.currentTimeMillis();
             if (now - lastResumeSyncAt > 20000L) {
@@ -183,6 +185,10 @@ public class MainActivity extends Activity {
         shellCol.addView(bottomNav, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        footerRibbon = AppConfigHelper.buildFooterRibbon(this, db);
+        shellCol.addView(footerRibbon, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         rebuildBottomNavItems();
 
         contentLayer.addView(shellCol, new FrameLayout.LayoutParams(
@@ -242,6 +248,7 @@ public class MainActivity extends Activity {
             bottomNav.addView(ref.root, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         styleNavHighlight();
+        if (footerRibbon != null) AppConfigHelper.applyTheme(this, footerRibbon);
     }
 
     private void styleNavHighlight() {
@@ -260,6 +267,7 @@ public class MainActivity extends Activity {
         int vis = showNav ? View.VISIBLE : View.GONE;
         navDivider.setVisibility(vis);
         bottomNav.setVisibility(vis);
+        if (footerRibbon != null) footerRibbon.setVisibility(vis);
     }
 
     private void showAuth() {
@@ -588,6 +596,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (AvatarHelper.handleActivityResult(this, requestCode, resultCode, data)) return;
         RecordsExcelHelper.handleActivityResult(this, requestCode, resultCode, data);
     }
 

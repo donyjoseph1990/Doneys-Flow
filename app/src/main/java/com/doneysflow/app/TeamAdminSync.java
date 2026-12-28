@@ -40,6 +40,7 @@ public class TeamAdminSync {
         public boolean isAdmin;
         public boolean isSuperAdmin;
         public boolean isActive = true;
+        public String avatarB64 = "";
     }
 
     public static class TeamEnquiry {
@@ -75,6 +76,7 @@ public class TeamAdminSync {
 
     public interface RoleCallback { void onResult(boolean isAdmin); }
     public interface ActiveCallback { void onResult(boolean active); }
+    public interface DirectoryCallback { void onResult(boolean ok, List<TeamUser> users, String error); }
     public interface DataCallback { void onResult(boolean ok, TeamSnapshot snap, String error); }
     public interface OpCallback { void onResult(boolean ok, String error); }
     public interface LogsCallback { void onResult(boolean ok, List<TeamLog> logs, String error); }
@@ -185,7 +187,7 @@ public class TeamAdminSync {
                     final TeamSnapshot snap = new TeamSnapshot();
                     snap.admins = fetchAdminsRaw();
                     JSONArray uArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_users?select=owner_key,name,phone,email,role,is_active,updated_at&order=name.asc"));
+                            + "/rest/v1/df_users?select=owner_key,name,phone,email,role,is_active,avatar_b64,updated_at&order=name.asc"));
                     for (int i = 0; i < uArr.length(); i++) {
                         JSONObject r = uArr.getJSONObject(i);
                         TeamUser u = new TeamUser();
@@ -196,6 +198,7 @@ public class TeamAdminSync {
                         u.role = safe(r.optString("role", "member"));
                         u.updatedAt = r.optLong("updated_at", 0L);
                         u.isActive = r.optInt("is_active", 1) != 0;
+                        u.avatarB64 = safe(r.optString("avatar_b64", ""));
                         u.isAdmin = matchesAllowlist(u.email, u.phone, snap.admins);
                         u.isSuperAdmin = matchesSuper(u.email, u.phone, snap.admins);
                         snap.users.add(u);
@@ -863,6 +866,49 @@ public class TeamAdminSync {
                         if (cb != null) cb.onResult(res);
                     }
                 });
+            }
+        }).start();
+    }
+
+    public static void fetchDirectoryAsync(
+            final boolean viewerIsSuper, final DirectoryCallback cb) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    List<AdminEntry> admins = fetchAdminsRaw();
+                    JSONArray uArr = new JSONArray(httpGet(base()
+                            + "/rest/v1/df_users?select=owner_key,name,phone,email,role,is_active,avatar_b64&order=name.asc"));
+                    final List<TeamUser> out = new ArrayList<TeamUser>();
+                    for (int i = 0; i < uArr.length(); i++) {
+                        JSONObject r = uArr.getJSONObject(i);
+                        TeamUser u = new TeamUser();
+                        u.ownerKey = safe(r.optString("owner_key", ""));
+                        u.name = safe(r.optString("name", "User"));
+                        u.phone = safe(r.optString("phone", ""));
+                        u.email = safe(r.optString("email", ""));
+                        u.role = safe(r.optString("role", "member"));
+                        u.isActive = r.optInt("is_active", 1) != 0;
+                        u.avatarB64 = safe(r.optString("avatar_b64", ""));
+                        u.isAdmin = matchesAllowlist(u.email, u.phone, admins);
+                        u.isSuperAdmin = matchesSuper(u.email, u.phone, admins);
+                        if (!viewerIsSuper && (u.isSuperAdmin || !u.isActive))
+                            continue;
+                        out.add(u);
+                    }
+                    postMain(new Runnable() {
+                        @Override public void run() {
+                            if (cb != null) cb.onResult(true, out, "");
+                        }
+                    });
+                } catch (final Exception ex) {
+                    postMain(new Runnable() {
+                        @Override public void run() {
+                            if (cb != null)
+                                cb.onResult(false, new ArrayList<TeamUser>(),
+                                        safe(ex.getMessage()));
+                        }
+                    });
+                }
             }
         }).start();
     }

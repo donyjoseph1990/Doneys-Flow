@@ -126,7 +126,7 @@ public class DashboardView {
         rcLp.leftMargin = UiKit.dp(act, 10);
         topBar.addView(rightCol, rcLp);
 
-        UiKit.ProfileIconView btnProfile = new UiKit.ProfileIconView(act);
+        View btnProfile = AvatarHelper.buildMyHomeAvatar(act, db, p);
         int iconSz = UiKit.dp(act, 44);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSz, iconSz);
         iconLp.topMargin = UiKit.dp(act, 2);
@@ -142,8 +142,12 @@ public class DashboardView {
         boolean isOk = syncTxt.startsWith("Synced");
         int syncFg = isOk ? p.ok : p.subtext;
         TextView tvSyncPill = new TextView(act);
-        tvSyncPill.setText("● " + (isOk ? "Synced" : (CloudSync.isBusy() ? "Syncing" : "Sync")));
-        tvSyncPill.setTextColor(syncFg);
+        tvSyncPill.setText("Profile");
+        tvSyncPill.setTextColor(p.accent);
+        tvSyncPill.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { listener.onOpenProfile(); }
+        });
+        tvSyncPill.setTextColor(p.accent);
         tvSyncPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         tvSyncPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tvSyncPill.setPadding(UiKit.dp(act, 9), UiKit.dp(act, 4), UiKit.dp(act, 9), UiKit.dp(act, 4));
