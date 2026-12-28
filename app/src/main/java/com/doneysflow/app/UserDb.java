@@ -14,7 +14,7 @@ import java.util.UUID;
 
 public class UserDb extends SQLiteOpenHelper {
     private static final String PREFS = "doneys_flow_prefs";
-    private static final int DB_VERSION = 8;
+    private static final int DB_VERSION = 9;
     private final Context appCtx;
 
     public UserDb(Context ctx) {
@@ -138,6 +138,9 @@ public class UserDb extends SQLiteOpenHelper {
         try { d.execSQL("ALTER TABLE enquiries ADD COLUMN allotted_by_name TEXT DEFAULT ''"); } catch (Exception ignored) {}
         try { d.execSQL("ALTER TABLE enquiries ADD COLUMN allotted_at TEXT DEFAULT ''"); } catch (Exception ignored) {}
         try { d.execSQL("ALTER TABLE enquiries ADD COLUMN prev_owner_name TEXT DEFAULT ''"); } catch (Exception ignored) {}
+    
+        try { d.execSQL("ALTER TABLE enquiries ADD COLUMN sub_status TEXT DEFAULT ''"); } catch (Exception ignored) {}
+        try { d.execSQL("ALTER TABLE follow_up_logs ADD COLUMN sub_status TEXT DEFAULT ''"); } catch (Exception ignored) {}
     }
 
     private void ensureColumn(SQLiteDatabase d, String table, String col, String def) {

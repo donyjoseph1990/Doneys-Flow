@@ -120,6 +120,7 @@ public class EnquiryStore {
         cv.put("follow_up_date", safe(e.followUpDate));
         cv.put("next_follow_up_date", safe(e.nextFollowUpDate));
         cv.put("status", safe(e.status).isEmpty() ? "Warm" : e.status);
+        cv.put("sub_status", safe(e.subStatus));
         cv.put("remark", safe(e.remark));
         cv.put("test_drive", e.testDrive ? 1 : 0);
         cv.put("home_meet", e.homeMeet ? 1 : 0);
@@ -165,6 +166,7 @@ public class EnquiryStore {
                 lv.put("sync_uid", "log_" + UUID.randomUUID().toString());
                 lv.put("log_date", safe(e.followUpDate));
                 lv.put("status", safe(e.status));
+                lv.put("sub_status", safe(e.subStatus));
                 lv.put("remark", e.remark.trim());
                 lv.put("updated_at", now);
                 lv.put("deleted", 0);
@@ -285,7 +287,7 @@ public class EnquiryStore {
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, created_at "
-                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
+                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Enquiry e = new Enquiry();
@@ -329,6 +331,8 @@ public class EnquiryStore {
                 e.allottedAt = aa >= 0 ? safe(c.getString(aa)) : "";
                 int po = c.getColumnIndex("prev_owner_name");
                 e.prevOwnerName = po >= 0 ? safe(c.getString(po)) : "";
+                int ss = c.getColumnIndex("sub_status");
+                e.subStatus = ss >= 0 ? safe(c.getString(ss)) : "";
                 e.createdAt = safe(c.getString(15));
                 list.add(e);
             }
@@ -338,11 +342,93 @@ public class EnquiryStore {
         return list;
     }
 
+    public static String formatDateTime(String isoDate, long ts) {
+        if (ts > 0L) {
+            try {
+                return new SimpleDateFormat("dd MMM yy, hh:mm a", Locale.US)
+                        .format(new Date(ts));
+            } catch (Exception ignored) {
+            }
+        }
+        return formatDate(isoDate);
+    }
+
+    public long addRemarkOnly(long id, String date, String status, String remark) {
+        return addRemarkOnly(id, date, status, null, remark);
+    }
+
+    public long addRemarkOnly(long id, String date, String status,
+                              String subStatus, String remark) {
+        long now = System.currentTimeMillis();
+        try {
+            SQLiteDatabase sqlDb = db.getWritableDatabase();
+            sqlDb.beginTransaction();
+            try {
+                String enqUid = getEnquirySyncUid(sqlDb, id);
+                ContentValues cv = new ContentValues();
+                cv.put("follow_up_date", safe(date));
+                cv.put("status", safe(status));
+                if (subStatus != null) cv.put("sub_status", safe(subStatus));
+                cv.put("remark", safe(remark));
+                cv.put("updated_at", now);
+                sqlDb.update("enquiries", cv, "id = ?",
+                        new String[]{String.valueOf(id)});
+
+                ContentValues lv = new ContentValues();
+                lv.put("enquiry_id", id);
+                lv.put("enquiry_uid", enqUid);
+                lv.put("sync_uid", "log_" + UUID.randomUUID().toString());
+                lv.put("log_date", safe(date));
+                lv.put("status", safe(status));
+                if (subStatus != null) lv.put("sub_status", safe(subStatus));
+                lv.put("remark", safe(remark));
+                lv.put("updated_at", now);
+                lv.put("deleted", 0);
+                sqlDb.insert("follow_up_logs", null, lv);
+                sqlDb.setTransactionSuccessful();
+            } finally {
+                sqlDb.endTransaction();
+            }
+            return now;
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
+    }
+
+    public void updateFollowUpDetails(long id, String date, String status,
+                                      String nextDate, boolean testDrive,
+                                      boolean homeMeet) {
+        updateFollowUpDetails(id, date, status, null, nextDate, testDrive, homeMeet);
+    }
+
+    public void updateFollowUpDetails(long id, String date, String status,
+                                      String subStatus, String nextDate,
+                                      boolean testDrive, boolean homeMeet) {
+        try {
+            SQLiteDatabase sqlDb = db.getWritableDatabase();
+            long now = System.currentTimeMillis();
+            ContentValues cv = new ContentValues();
+            cv.put("follow_up_date", safe(date));
+            cv.put("status", safe(status));
+            if (subStatus != null) cv.put("sub_status", safe(subStatus));
+            cv.put("next_follow_up_date", safe(nextDate));
+            cv.put("test_drive", testDrive ? 1 : 0);
+            cv.put("home_meet", homeMeet ? 1 : 0);
+            cv.put("updated_at", now);
+            sqlDb.update("enquiries", cv, "id = ?",
+                    new String[]{String.valueOf(id)});
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
+    }
+
     public List<Enquiry.FollowUpLog> getLogs(long enquiryId) {
         List<Enquiry.FollowUpLog> logs = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT id, enquiry_id, log_date, status, remark "
-                        + "FROM follow_up_logs WHERE enquiry_id = ? AND COALESCE(deleted, 0) = 0 ORDER BY id DESC",
+                "SELECT id, enquiry_id, log_date, status, remark, "
+                        + "COALESCE(updated_at, 0), COALESCE(sub_status, '') FROM follow_up_logs "
+                        + "WHERE enquiry_id = ? AND COALESCE(deleted, 0) = 0 "
+                        + "ORDER BY COALESCE(updated_at, 0) DESC, id DESC",
                 new String[]{String.valueOf(enquiryId)});
         try {
             while (c.moveToNext()) {
@@ -352,6 +438,8 @@ public class EnquiryStore {
                 l.logDate = safe(c.getString(2));
                 l.status = safe(c.getString(3));
                 l.remark = safe(c.getString(4));
+                l.updatedAt = c.getLong(5);
+                l.subStatus = safe(c.getString(6));
                 logs.add(l);
             }
         } finally {

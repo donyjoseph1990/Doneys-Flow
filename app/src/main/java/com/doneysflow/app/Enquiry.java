@@ -13,6 +13,7 @@ public class Enquiry {
     public String followUpDate = "";
     public String nextFollowUpDate = "";
     public String status = "Warm";
+    public String subStatus = "";
     public String remark = "";
     public boolean testDrive = false;
     public boolean homeMeet = false;
@@ -35,6 +36,8 @@ public class Enquiry {
         public long enquiryId;
         public String logDate = "";
         public String status = "";
+        public String subStatus = "";
         public String remark = "";
+        public long updatedAt = 0L;
     }
 }

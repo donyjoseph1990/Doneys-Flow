@@ -82,11 +82,11 @@ public class AutoBackupManager {
             "is_favorite", "has_exchange", "exchange_model",
             "exchange_year", "exchange_km", "exchange_value",
             "exchange_ownership", "exchange_remark", "allotted_by_key",
-            "allotted_by_name", "allotted_at", "prev_owner_name"
+            "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status"
     };
     private static final String[] LOG_COLS = {
             "sync_uid", "owner_key", "enquiry_uid", "log_date",
-            "status", "remark", "updated_at", "deleted"
+            "status", "remark", "sub_status", "updated_at", "deleted"
     };
     private static final String[] CUST_COLS = {
             "sync_uid", "owner_key", "name", "phone", "city", "notes",

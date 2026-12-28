@@ -106,6 +106,22 @@ public class RecordsExcelHelper {
                 ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
         body.addView(exCard, UiKit.fullWidthLp(act, 12));
 
+        LinearLayout remCard = makeCard(act, p);
+        remCard.addView(cardTitle(act, p, "Customer Remark History"));
+        remCard.addView(cardDesc(act, p,
+                "Tap a customer ID or name to view all remarks "
+                + "with date & time (latest first)."),
+                topMargin(act, 14, 4));
+        Button btnRem = UiKit.primaryButton(act, "Open Remark History");
+        btnRem.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                showRemarkHistoryPicker(act, db, store);
+            }
+        });
+        remCard.addView(btnRem, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
+        body.addView(remCard, UiKit.fullWidthLp(act, 12));
+
         LinearLayout imCard = makeCard(act, p);
         imCard.addView(cardTitle(act, p, "Import Excel (.xlsx)"));
         imCard.addView(cardDesc(act, p,
@@ -151,23 +167,6 @@ public class RecordsExcelHelper {
         emiCard.addView(btnEmi, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
         body.addView(emiCard, UiKit.fullWidthLp(act, 12));
-
-        LinearLayout pdfCard = makeCard(act, p);
-        pdfCard.addView(cardTitle(act, p, "PDF Report"));
-        pdfCard.addView(cardDesc(act, p,
-                "Share or save your full enquiries report as a PDF "
-                + "(Malayalam text supported)."),
-                topMargin(act, 14, 4));
-        Button btnPdf = UiKit.primaryButton(act,
-                "Share / Save Enquiries Report (PDF)");
-        btnPdf.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                PdfShareHelper.showReportPdfOptions(act, db, store);
-            }
-        });
-        pdfCard.addView(btnPdf, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(act, 48)));
-        body.addView(pdfCard, UiKit.fullWidthLp(act, 12));
 
         TextView btnRef = EnquiryViews.outlinedChip(act, p,
                 "Sync & Refresh Data", new View.OnClickListener() {
@@ -1032,5 +1031,293 @@ public class RecordsExcelHelper {
     private static String safe(String s) { return s == null ? "" : s.trim(); }
     private static void toast(Activity a, String m) {
         Toast.makeText(a, m, Toast.LENGTH_SHORT).show();
+    }
+
+    private static void showRemarkHistoryPicker(
+            final Activity act, final UserDb db,
+            final EnquiryStore store) {
+        final ThemeEngine.Palette p = ThemeEngine.current(act);
+        final List<Enquiry> all = store.getAll();
+        if (all.isEmpty()) {
+            toast(act, "No enquiries yet");
+            return;
+        }
+        final java.util.Map<Long, Integer> cntMap =
+                new java.util.HashMap<Long, Integer>();
+        final java.util.Map<Long, String[]> latMap =
+                new java.util.HashMap<Long, String[]>();
+        try {
+            Cursor c = db.getReadableDatabase().rawQuery(
+                    "SELECT enquiry_id, log_date, status, remark, "
+                    + "COALESCE(updated_at, 0) FROM follow_up_logs "
+                    + "WHERE COALESCE(deleted, 0) = 0 "
+                    + "ORDER BY COALESCE(updated_at, 0) DESC, id DESC", null);
+            try {
+                while (c.moveToNext()) {
+                    long eid = c.getLong(0);
+                    Integer old = cntMap.get(eid);
+                    cntMap.put(eid, old == null ? 1 : old.intValue() + 1);
+                    if (!latMap.containsKey(eid)) {
+                        String dt = EnquiryStore.formatDateTime(
+                                safe(c.getString(1)), c.getLong(4));
+                        latMap.put(eid, new String[]{
+                                dt, safe(c.getString(2)),
+                                safe(c.getString(3))
+                        });
+                    }
+                }
+            } finally { c.close(); }
+        } catch (Exception ignored) {}
+
+        LinearLayout root = new LinearLayout(act);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(UiKit.dp(act, 16), UiKit.dp(act, 12),
+                UiKit.dp(act, 16), UiKit.dp(act, 8));
+
+        final android.widget.EditText etS = UiKit.input(
+                act, "Search ID, name or phone",
+                android.text.InputType.TYPE_CLASS_TEXT);
+        root.addView(etS, UiKit.fullWidthLp(act, 10));
+
+        ScrollView sv = new ScrollView(act);
+        final LinearLayout listBox = new LinearLayout(act);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(listBox);
+        root.addView(sv, UiKit.fullWidthLp(act, 0));
+
+        fillRemarkRows(act, p, store, all, cntMap, latMap, listBox, "");
+        etS.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int st, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                fillRemarkRows(act, p, store, all, cntMap, latMap,
+                        listBox, s == null ? "" : s.toString());
+            }
+        });
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle("Customer Remark History")
+                .setView(root)
+                .setNegativeButton("Close", null)
+                .create();
+        dlg.setOnShowListener(
+                new android.content.DialogInterface.OnShowListener() {
+            @Override public void onShow(
+                    android.content.DialogInterface d) {
+                dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                        .setTextColor(p.accent);
+            }
+        });
+        dlg.show();
+    }
+
+    private static void fillRemarkRows(
+            final Activity act, final ThemeEngine.Palette p,
+            final EnquiryStore store, final List<Enquiry> all,
+            final java.util.Map<Long, Integer> cntMap,
+            final java.util.Map<Long, String[]> latMap,
+            final LinearLayout listBox, String rawQ) {
+        listBox.removeAllViews();
+        String q = safe(rawQ).toLowerCase(java.util.Locale.US);
+        int shown = 0;
+        for (int i = 0; i < all.size(); i++) {
+            final Enquiry e = all.get(i);
+            if (!q.isEmpty()) {
+                String hay = (e.code + " " + e.name + " " + e.phone
+                        + " " + e.model).toLowerCase(java.util.Locale.US);
+                if (!hay.contains(q)) continue;
+            }
+            shown++;
+            Integer cv = cntMap.get(e.id);
+            int cnt = cv == null ? 0 : cv.intValue();
+            String[] lat = latMap.get(e.id);
+            if (cnt == 0 && e.remark != null && !e.remark.trim().isEmpty()) {
+                cnt = 1;
+                lat = new String[]{
+                        EnquiryStore.formatDate(e.followUpDate),
+                        e.status, e.remark.trim()
+                };
+            }
+
+            LinearLayout row = new LinearLayout(act);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10),
+                    UiKit.dp(act, 12), UiKit.dp(act, 10));
+            row.setBackground(UiKit.roundedRect(p.inputBg, p.border,
+                    UiKit.dp(act, 1), UiKit.dp(act, 12)));
+
+            LinearLayout top = new LinearLayout(act);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView tvTitle = new TextView(act);
+            tvTitle.setText(e.code + " \u2022 " + e.name);
+            tvTitle.setTextColor(p.text);
+            tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            tvTitle.setSingleLine(true);
+            tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            top.addView(tvTitle, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvCnt = new TextView(act);
+            tvCnt.setText(cnt + (cnt == 1 ? " remark" : " remarks"));
+            tvCnt.setTextColor(p.accent);
+            tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            tvCnt.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cLp.leftMargin = UiKit.dp(act, 8);
+            top.addView(tvCnt, cLp);
+            row.addView(top);
+
+            TextView tvSub = new TextView(act);
+            tvSub.setText(e.model + (e.phone.isEmpty() ? ""
+                    : " \u2022 " + e.phone));
+            tvSub.setTextColor(p.subtext);
+            tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+            row.addView(tvSub);
+
+            if (lat != null && !lat[2].isEmpty()) {
+                TextView tvPrev = new TextView(act);
+                tvPrev.setText(lat[0] + " \u2014 " + lat[2]);
+                tvPrev.setTextColor(p.muted);
+                tvPrev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                tvPrev.setSingleLine(true);
+                tvPrev.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams prLp = UiKit.fullWidthLp(act, 0);
+                prLp.topMargin = UiKit.dp(act, 3);
+                row.addView(tvPrev, prLp);
+            }
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    showRemarkTimelineDialog(act, p, store, e);
+                }
+            });
+            listBox.addView(row, UiKit.fullWidthLp(act, 8));
+        }
+        if (shown == 0) {
+            TextView tvE = new TextView(act);
+            tvE.setText("No matching customers found.");
+            tvE.setTextColor(p.subtext);
+            tvE.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            tvE.setPadding(UiKit.dp(act, 4), UiKit.dp(act, 10),
+                    UiKit.dp(act, 4), UiKit.dp(act, 10));
+            listBox.addView(tvE);
+        }
+    }
+
+    private static void showRemarkTimelineDialog(
+            final Activity act, final ThemeEngine.Palette p,
+            final EnquiryStore store, final Enquiry e) {
+        ScrollView sv = new ScrollView(act);
+        LinearLayout form = new LinearLayout(act);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 12));
+        sv.addView(form);
+
+        TextView tvSub = new TextView(act);
+        tvSub.setText(e.model + (e.phone.isEmpty() ? ""
+                : " \u2022 " + e.phone) + " \u2022 " + e.status);
+        tvSub.setTextColor(p.subtext);
+        tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        form.addView(tvSub, UiKit.fullWidthLp(act, 10));
+
+        List<Enquiry.FollowUpLog> logs = store.getLogs(e.id);
+        if (logs.isEmpty()) {
+            if (e.remark != null && !e.remark.trim().isEmpty()) {
+                LinearLayout card = new LinearLayout(act);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10),
+                        UiKit.dp(act, 12), UiKit.dp(act, 10));
+                card.setBackground(UiKit.roundedRect(p.inputBg, p.accent,
+                        UiKit.dp(act, 1), UiKit.dp(act, 12)));
+                TextView meta = new TextView(act);
+                meta.setText(EnquiryStore.formatDate(e.followUpDate)
+                        + " \u2022 " + e.status + (e.subStatus.isEmpty() ? "" : " (" + e.subStatus + ")") + " \u2022 Latest");
+                meta.setTextColor(p.accent);
+                meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+                meta.setTypeface(Typeface.DEFAULT_BOLD);
+                card.addView(meta);
+                TextView rm = new TextView(act);
+                rm.setText(e.remark.trim());
+                rm.setTextColor(p.text);
+                rm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                LinearLayout.LayoutParams rLp = UiKit.fullWidthLp(act, 0);
+                rLp.topMargin = UiKit.dp(act, 4);
+                card.addView(rm, rLp);
+                form.addView(card, UiKit.fullWidthLp(act, 8));
+            } else {
+                TextView tvN = new TextView(act);
+                tvN.setText("No remarks recorded yet.");
+                tvN.setTextColor(p.subtext);
+                tvN.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                form.addView(tvN);
+            }
+        } else {
+            TextView tvLbl = new TextView(act);
+            tvLbl.setText("Total Remarks: " + logs.size()
+                    + " (Latest first)");
+            tvLbl.setTextColor(p.accent);
+            tvLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tvLbl.setTypeface(Typeface.DEFAULT_BOLD);
+            form.addView(tvLbl, UiKit.fullWidthLp(act, 8));
+
+            for (int i = 0; i < logs.size(); i++) {
+                Enquiry.FollowUpLog l = logs.get(i);
+                LinearLayout card = new LinearLayout(act);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10),
+                        UiKit.dp(act, 12), UiKit.dp(act, 10));
+                int strokeC = (i == 0) ? p.accent : p.border;
+                card.setBackground(UiKit.roundedRect(p.inputBg, strokeC,
+                        UiKit.dp(act, 1), UiKit.dp(act, 12)));
+
+                String tag = "";
+                if (i == 0) tag = " \u2022 Latest";
+                else if (i == logs.size() - 1 && logs.size() > 1)
+                    tag = " \u2022 First";
+
+                TextView meta = new TextView(act);
+                meta.setText(EnquiryStore.formatDateTime(
+                        l.logDate, l.updatedAt)
+                        + " \u2022 " + l.status + (l.subStatus.isEmpty() ? "" : " (" + l.subStatus + ")") + tag);
+                meta.setTextColor(p.accent);
+                meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+                meta.setTypeface(Typeface.DEFAULT_BOLD);
+                card.addView(meta);
+
+                TextView rm = new TextView(act);
+                rm.setText(l.remark);
+                rm.setTextColor(p.text);
+                rm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                LinearLayout.LayoutParams rLp = UiKit.fullWidthLp(act, 0);
+                rLp.topMargin = UiKit.dp(act, 4);
+                card.addView(rm, rLp);
+                form.addView(card, UiKit.fullWidthLp(act, 8));
+            }
+        }
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(
+                act, EnquiryDialogs.dialogTheme(p))
+                .setTitle(e.code + " \u2022 " + e.name)
+                .setView(sv)
+                .setPositiveButton("Close", null)
+                .create();
+        dlg.setOnShowListener(
+                new android.content.DialogInterface.OnShowListener() {
+            @Override public void onShow(
+                    android.content.DialogInterface d) {
+                dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+            }
+        });
+        dlg.show();
     }
 }

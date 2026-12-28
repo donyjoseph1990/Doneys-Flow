@@ -32,6 +32,29 @@ import java.util.Locale;
 
 public class EnquiryDialogs {
     public static final String[] STATUS_LIST = {"Hot", "Warm", "Cold", "Booked", "Delivered", "Lost"};
+    public static final String[] SUB_STATUS_LIST = {
+            "Select Status",
+            "Appointment Confirmation",
+            "TD Scheduled",
+            "TD Done",
+            "Evaluation Scheduled",
+            "Evaluation Done",
+            "Finance Checking",
+            "Finance Approved",
+            "Competition",
+            "Ready to Book",
+            "Lost",
+            "Dropped",
+            "Postponed"
+    };
+
+    private static String selSubStatus(Spinner sp, List<String> opts) {
+        int pos = sp.getSelectedItemPosition();
+        if (pos <= 0 || pos >= opts.size()) return "";
+        String v = opts.get(pos);
+        return "Select Status".equalsIgnoreCase(v) ? "" : v;
+    }
+
     private static final String CUSTOM_VEHICLE_OPT = "Custom / Type manually...";
 
     public interface BoolCallback {
@@ -336,7 +359,20 @@ public class EnquiryDialogs {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         addField(act, form, "Follow-up Date", fuBtn);
-        addField(act, form, "Current Status", spStatus);
+        addField(act, form, "Current Stage", spStatus);
+        final String initSub = (e.subStatus == null || e.subStatus.trim().isEmpty())
+                ? "Select Status" : e.subStatus.trim();
+        final List<String> subOpts = new java.util.ArrayList<String>(
+                Arrays.asList(SUB_STATUS_LIST));
+        if (!"Select Status".equals(initSub)) {
+            boolean found = false;
+            for (int kk = 0; kk < subOpts.size(); kk++) {
+                if (subOpts.get(kk).equalsIgnoreCase(initSub)) { found = true; break; }
+            }
+            if (!found) subOpts.add(1, initSub);
+        }
+        final Spinner spSubStatus = styledSpinner(act, p, subOpts, initSub);
+        addField(act, form, "Current Status", spSubStatus);
         addField(act, form, "Current Status / Remark", etRemark);
         addField(act, form, "Next Follow-up Date", nextBtn);
         form.addView(quickDaysRow(act, p, nextBtn, nextRef));
@@ -648,47 +684,46 @@ public class EnquiryDialogs {
         dlg.show();
     }
 
-    public static void showQuickLogDialog(final Activity act, final EnquiryStore store,
-                                          final Enquiry e, final Runnable onSaved) {
+    public static void showQuickLogDialog(
+            final Activity act, final EnquiryStore store,
+            final Enquiry e, final Runnable onSaved) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
-
         final ScrollView sv = new ScrollView(act);
         LinearLayout form = new LinearLayout(act);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12), UiKit.dp(act, 18), UiKit.dp(act, 28));
+        form.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 12),
+                UiKit.dp(act, 18), UiKit.dp(act, 28));
         sv.addView(form);
 
         TextView head = new TextView(act);
-        head.setText(e.code + " • " + e.name + " (" + e.model + ")");
+        head.setText(e.code + " \u2022 " + e.name + " (" + e.model + ")");
         head.setTextColor(p.accent);
         head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         head.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         form.addView(head, UiKit.fullWidthLp(act, 6));
 
         final String[] fuRef = {EnquiryStore.todayIso()};
-        final String[] nextRef = {EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 3)};
+        final String[] nextRef = {
+                EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 3)};
         final boolean[] tdRef = {e.testDrive};
         final boolean[] f2fRef = {e.homeMeet};
+        final boolean[] changedRef = {false};
 
-        final TextView fuBtn = dateButton(act, p, EnquiryStore.formatDate(fuRef[0]));
+        final TextView fuBtn = dateButton(
+                act, p, EnquiryStore.formatDate(fuRef[0]));
         fuBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
+            @Override public void onClick(View v) {
                 pickDate(act, p, fuRef[0], fuBtn, fuRef);
             }
         });
 
-        final Spinner spStatus = styledSpinner(act, p, Arrays.asList(STATUS_LIST), e.status);
-        final EditText etRemark = UiKit.input(act, "Updated follow-up remark *",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        etRemark.setSingleLine(false);
-        etRemark.setMinLines(2);
-        etRemark.setGravity(Gravity.TOP | Gravity.START);
+        final Spinner spStatus = styledSpinner(
+                act, p, Arrays.asList(STATUS_LIST), e.status);
 
-        final TextView nextBtn = dateButton(act, p, EnquiryStore.formatDate(nextRef[0]));
+        final TextView nextBtn = dateButton(
+                act, p, EnquiryStore.formatDate(nextRef[0]));
         nextBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
+            @Override public void onClick(View v) {
                 pickDate(act, p, nextRef[0], nextBtn, nextRef);
             }
         });
@@ -703,40 +738,69 @@ public class EnquiryDialogs {
         form.addView(ynContainer, ynLp);
         bindYnRows(act, p, ynContainer, tdRef, f2fRef);
 
-        addField(act, form, "Current Status / Remark *", etRemark);
+        LinearLayout remBox = new LinearLayout(act);
+        remBox.setOrientation(LinearLayout.VERTICAL);
+        remBox.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 10),
+                UiKit.dp(act, 12), UiKit.dp(act, 10));
+        remBox.setBackground(UiKit.roundedRect(
+                p.inputBg, p.inputBorder, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+
+        final TextView tvCurMeta = new TextView(act);
+        tvCurMeta.setTextColor(p.accent);
+        tvCurMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        tvCurMeta.setTypeface(Typeface.create(
+                "sans-serif-medium", Typeface.BOLD));
+        remBox.addView(tvCurMeta);
+
+        final TextView tvCurRem = new TextView(act);
+        tvCurRem.setTextColor(p.text);
+        tvCurRem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        LinearLayout.LayoutParams crLp = UiKit.fullWidthLp(act, 0);
+        crLp.topMargin = UiKit.dp(act, 4);
+        remBox.addView(tvCurRem, crLp);
+
+        addField(act, form, "Customer Remarks", remBox);
+
+        TextView btnAddRem = new TextView(act);
+        btnAddRem.setText("+ Add New Remark");
+        btnAddRem.setTextColor(EnquiryViews.onAccentColor(p.accent));
+        btnAddRem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btnAddRem.setTypeface(Typeface.create(
+                "sans-serif-medium", Typeface.BOLD));
+        btnAddRem.setGravity(Gravity.CENTER);
+        btnAddRem.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 10),
+                UiKit.dp(act, 14), UiKit.dp(act, 10));
+        btnAddRem.setBackground(UiKit.roundedRect(
+                p.accent, 0, 0, UiKit.dp(act, 10)));
+        LinearLayout.LayoutParams arLp = UiKit.fullWidthLp(act, 4);
+        arLp.topMargin = UiKit.dp(act, 8);
+        form.addView(btnAddRem, arLp);
+
         addField(act, form, "Next Follow-up Date", nextBtn);
         form.addView(quickDaysRow(act, p, nextBtn, nextRef));
 
-        List<Enquiry.FollowUpLog> logs = store.getLogs(e.id);
-        if (!logs.isEmpty()) {
-            TextView histTitle = UiKit.label(act, "Recent History (" + logs.size() + ")");
-            LinearLayout.LayoutParams htLp = UiKit.fullWidthLp(act, 6);
-            htLp.topMargin = UiKit.dp(act, 14);
-            form.addView(histTitle, htLp);
+        final LinearLayout histBox = new LinearLayout(act);
+        histBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams hbLp = UiKit.fullWidthLp(act, 4);
+        hbLp.topMargin = UiKit.dp(act, 14);
+        form.addView(histBox, hbLp);
 
-            int max = Math.min(logs.size(), 4);
-            for (int i = 0; i < max; i++) {
-                Enquiry.FollowUpLog l = logs.get(i);
-                LinearLayout row = new LinearLayout(act);
-                row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 8), UiKit.dp(act, 10), UiKit.dp(act, 8));
-                row.setBackground(UiKit.roundedRect(p.inputBg, p.border, UiKit.dp(act, 1), UiKit.dp(act, 10)));
+        fillLogPreview(act, p, store, e, tvCurMeta, tvCurRem, histBox);
 
-                TextView meta = new TextView(act);
-                meta.setText(EnquiryStore.formatDate(l.logDate) + " • " + l.status);
-                meta.setTextColor(p.accent);
-                meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                meta.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-                row.addView(meta);
-
-                TextView rem = new TextView(act);
-                rem.setText(l.remark);
-                rem.setTextColor(p.text);
-                rem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                row.addView(rem);
-                form.addView(row, UiKit.fullWidthLp(act, 6));
+        btnAddRem.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String stNow = STATUS_LIST[spStatus.getSelectedItemPosition()];
+                String subNow = selSubStatus(spSubStatus, subOpts);
+                showAddRemarkPopup(act, p, store, e, fuRef[0], stNow, subNow,
+                        new Runnable() {
+                    @Override public void run() {
+                        changedRef[0] = true;
+                        fillLogPreview(act, p, store, e,
+                                tvCurMeta, tvCurRem, histBox);
+                    }
+                });
             }
-        }
+        });
 
         final AlertDialog dlg = new AlertDialog.Builder(act, dialogTheme(p))
                 .setTitle("Log Follow-Up")
@@ -745,35 +809,155 @@ public class EnquiryDialogs {
                 .setPositiveButton("Save Update", null)
                 .create();
 
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface dialog) {
+                if (changedRef[0] && onSaved != null) onSaved.run();
+            }
+        });
+
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override
-            public void onShow(DialogInterface dialog) {
+            @Override public void onShow(DialogInterface dialog) {
                 UiKit.enableDialogKeyboardScroll(dlg, sv);
-                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(p.accent);
-                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        String remark = etRemark.getText().toString().trim();
-                        if (remark.isEmpty()) {
-                            toast(act, "Enter a follow-up remark");
-                            return;
-                        }
-                        store.logFollowUp(
-                                e.id,
-                                fuRef[0],
-                                STATUS_LIST[spStatus.getSelectedItemPosition()],
-                                remark,
-                                nextRef[0],
-                                tdRef[0],
-                                f2fRef[0]);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String stF = STATUS_LIST[spStatus.getSelectedItemPosition()];
+                        String subF = selSubStatus(spSubStatus, subOpts);
+                        store.updateFollowUpDetails(
+                                e.id, fuRef[0], stF, subF,
+                                nextRef[0], tdRef[0], f2fRef[0]);
+                        e.followUpDate = fuRef[0];
+                        e.status = stF; e.subStatus = subF;
+                        e.nextFollowUpDate = nextRef[0];
+                        e.testDrive = tdRef[0]; e.homeMeet = f2fRef[0];
+                        changedRef[0] = true;
                         toast(act, "Follow-up updated");
                         dlg.dismiss();
-                        if (onSaved != null) onSaved.run();
                     }
                 });
             }
         });
         dlg.show();
+    }
+
+    private static void showAddRemarkPopup(
+            final Activity act, final ThemeEngine.Palette p,
+            final EnquiryStore store, final Enquiry e,
+            final String logDate, final String status, final String subStatus,
+            final Runnable onAdded) {
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 10),
+                UiKit.dp(act, 18), UiKit.dp(act, 8));
+
+        TextView note = new TextView(act);
+        note.setText(e.code + " \u2022 " + e.name
+                + " (Date & time added automatically)");
+        note.setTextColor(p.subtext);
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        box.addView(note, UiKit.fullWidthLp(act, 8));
+
+        final EditText etNew = UiKit.input(act, "Write new remark *",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        etNew.setSingleLine(false);
+        etNew.setMinLines(3);
+        etNew.setGravity(Gravity.TOP | Gravity.START);
+        box.addView(etNew, UiKit.fullWidthLp(act, 4));
+
+        final AlertDialog pop = new AlertDialog.Builder(act, dialogTheme(p))
+                .setTitle("Add New Remark")
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Add Remark", null)
+                .create();
+
+        pop.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface dialog) {
+                pop.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(p.accent);
+                pop.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String rm = etNew.getText().toString().trim();
+                        if (rm.isEmpty()) {
+                            toast(act, "Please write a remark");
+                            return;
+                        }
+                        store.addRemarkOnly(e.id, logDate, status, subStatus, rm);
+                        e.subStatus = subStatus;
+                        e.remark = rm;
+                        e.followUpDate = logDate;
+                        e.status = status;
+                        toast(act, "Remark added");
+                        pop.dismiss();
+                        if (onAdded != null) onAdded.run();
+                    }
+                });
+            }
+        });
+        pop.show();
+    }
+
+    private static String fmtStage(String st, String sub) {
+        String a = st == null ? "" : st.trim();
+        String b = sub == null ? "" : sub.trim();
+        return b.isEmpty() ? a : a + " \u2022 " + b;
+    }
+
+    private static void fillLogPreview(
+            Activity act, ThemeEngine.Palette p, EnquiryStore store,
+            Enquiry e, TextView tvCurMeta, TextView tvCurRem,
+            LinearLayout histBox) {
+        List<Enquiry.FollowUpLog> logs = store.getLogs(e.id);
+        if (!logs.isEmpty()) {
+            Enquiry.FollowUpLog top = logs.get(0);
+            tvCurMeta.setVisibility(View.VISIBLE);
+            tvCurMeta.setText(EnquiryStore.formatDateTime(
+                    top.logDate, top.updatedAt) + " \u2022 " + fmtStage(top.status, top.subStatus));
+            tvCurRem.setText(top.remark);
+        } else if (e.remark != null && !e.remark.trim().isEmpty()) {
+            tvCurMeta.setVisibility(View.VISIBLE);
+            tvCurMeta.setText(EnquiryStore.formatDate(e.followUpDate)
+                    + " \u2022 " + fmtStage(e.status, e.subStatus));
+            tvCurRem.setText(e.remark.trim());
+        } else {
+            tvCurMeta.setVisibility(View.GONE);
+            tvCurRem.setText("No remark added yet.");
+        }
+
+        histBox.removeAllViews();
+        if (logs.isEmpty()) return;
+        histBox.addView(UiKit.label(act,
+                "Recent History (" + logs.size() + ")"),
+                UiKit.fullWidthLp(act, 6));
+        int max = Math.min(logs.size(), 5);
+        for (int k = 0; k < max; k++) {
+            Enquiry.FollowUpLog l = logs.get(k);
+            LinearLayout row = new LinearLayout(act);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(UiKit.dp(act, 10), UiKit.dp(act, 8),
+                    UiKit.dp(act, 10), UiKit.dp(act, 8));
+            row.setBackground(UiKit.roundedRect(p.inputBg, p.border,
+                    UiKit.dp(act, 1), UiKit.dp(act, 10)));
+
+            TextView meta = new TextView(act);
+            meta.setText(EnquiryStore.formatDateTime(l.logDate, l.updatedAt)
+                    + " \u2022 " + fmtStage(l.status, l.subStatus));
+            meta.setTextColor(p.accent);
+            meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            meta.setTypeface(Typeface.create(
+                    "sans-serif-medium", Typeface.BOLD));
+            row.addView(meta);
+
+            TextView rem = new TextView(act);
+            rem.setText(l.remark);
+            rem.setTextColor(p.text);
+            rem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            row.addView(rem);
+            histBox.addView(row, UiKit.fullWidthLp(act, 6));
+        }
     }
 
     private static void bindYnRows(final Activity act, final ThemeEngine.Palette p,
