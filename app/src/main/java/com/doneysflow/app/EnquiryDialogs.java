@@ -359,20 +359,7 @@ public class EnquiryDialogs {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         addField(act, form, "Follow-up Date", fuBtn);
-        addField(act, form, "Current Stage", spStatus);
-        final String initSub = (e.subStatus == null || e.subStatus.trim().isEmpty())
-                ? "Select Status" : e.subStatus.trim();
-        final List<String> subOpts = new java.util.ArrayList<String>(
-                Arrays.asList(SUB_STATUS_LIST));
-        if (!"Select Status".equals(initSub)) {
-            boolean found = false;
-            for (int kk = 0; kk < subOpts.size(); kk++) {
-                if (subOpts.get(kk).equalsIgnoreCase(initSub)) { found = true; break; }
-            }
-            if (!found) subOpts.add(1, initSub);
-        }
-        final Spinner spSubStatus = styledSpinner(act, p, subOpts, initSub);
-        addField(act, form, "Current Status", spSubStatus);
+        addField(act, form, "Current Status", spStatus);
         addField(act, form, "Current Status / Remark", etRemark);
         addField(act, form, "Next Follow-up Date", nextBtn);
         form.addView(quickDaysRow(act, p, nextBtn, nextRef));
@@ -729,7 +716,20 @@ public class EnquiryDialogs {
         });
 
         addField(act, form, "Follow-up Date", fuBtn);
-        addField(act, form, "Current Status", spStatus);
+        addField(act, form, "Current Stage", spStatus);
+        final String initSub = (e.subStatus == null || e.subStatus.trim().isEmpty())
+                ? "Select Status" : e.subStatus.trim();
+        final List<String> subOpts = new java.util.ArrayList<String>(
+                Arrays.asList(SUB_STATUS_LIST));
+        if (!"Select Status".equals(initSub)) {
+            boolean found = false;
+            for (int kk = 0; kk < subOpts.size(); kk++) {
+                if (subOpts.get(kk).equalsIgnoreCase(initSub)) { found = true; break; }
+            }
+            if (!found) subOpts.add(1, initSub);
+        }
+        final Spinner spSubStatus = styledSpinner(act, p, subOpts, initSub);
+        addField(act, form, "Current Status", spSubStatus);
 
         final LinearLayout ynContainer = new LinearLayout(act);
         ynContainer.setOrientation(LinearLayout.VERTICAL);
