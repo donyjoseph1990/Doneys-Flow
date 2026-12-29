@@ -61,6 +61,8 @@ public class TeamAdminDialog {
         String tab = "members", ownerFilter = "ALL", enqFilter = "All", enqSort = "updated_desc", custFilter = "All", error = "";
         TeamAdminSync.TeamSnapshot snap = new TeamAdminSync.TeamSnapshot();
         boolean loading = false;
+        boolean enqSearchOpen = false;
+        String enqSearchQuery = "";
         boolean viewerIsSuper = false;
         UserDb dbRef = null;
         int enqChipScrollX = 0;
@@ -464,13 +466,74 @@ public class TeamAdminDialog {
             }
         });
 
-        List<TeamAdminSync.TeamEnquiry> shown = new ArrayList<TeamAdminSync.TeamEnquiry>();
-        for (int i = 0; i < st.snap.enquiries.size(); i++) {
-            TeamAdminSync.TeamEnquiry e = st.snap.enquiries.get(i);
-            if (!"ALL".equals(st.ownerFilter) && !st.ownerFilter.equals(e.ownerKey)) continue;
-            if (matchesEnqFilter(e, st.enqFilter)) shown.add(e);
+        LinearLayout cntRow = new LinearLayout(act);
+        cntRow.setOrientation(LinearLayout.HORIZONTAL);
+        cntRow.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView tvCnt = new TextView(act);
+        tvCnt.setTextColor(p.muted);
+        tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        cntRow.addView(tvCnt, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView btnSearch = new TextView(act);
+        btnSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        btnSearch.setTypeface(Typeface.DEFAULT_BOLD);
+        btnSearch.setPadding(UiKit.dp(act, 13), UiKit.dp(act, 6),
+                UiKit.dp(act, 13), UiKit.dp(act, 6));
+        styleTeamSearchBtn(act, p, btnSearch, st.enqSearchOpen);
+        cntRow.addView(btnSearch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(cntRow, UiKit.fullWidthLp(act, 8));
+
+        final LinearLayout searchPanel = new LinearLayout(act);
+        searchPanel.setOrientation(LinearLayout.HORIZONTAL);
+        searchPanel.setGravity(Gravity.CENTER_VERTICAL);
+        searchPanel.setVisibility(st.enqSearchOpen ? View.VISIBLE : View.GONE);
+        final EditText etSearch = UiKit.input(
+                act, "Enter phone number...", InputType.TYPE_CLASS_PHONE);
+        etSearch.setSingleLine(true);
+        if (!st.enqSearchQuery.isEmpty()) {
+            etSearch.setText(st.enqSearchQuery);
+            etSearch.setSelection(st.enqSearchQuery.length());
         }
-        Collections.sort(shown, new Comparator<TeamAdminSync.TeamEnquiry>() {
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        etLp.rightMargin = UiKit.dp(act, 6);
+        searchPanel.addView(etSearch, etLp);
+        TextView btnClear = new TextView(act);
+        btnClear.setText("Clear");
+        btnClear.setTextColor(p.subtext);
+        btnClear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        btnClear.setTypeface(Typeface.DEFAULT_BOLD);
+        btnClear.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 11),
+                UiKit.dp(act, 12), UiKit.dp(act, 11));
+        btnClear.setBackground(UiKit.roundedRect(p.card, p.border,
+                UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        searchPanel.addView(btnClear, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(searchPanel, UiKit.fullWidthLp(act, 10));
+
+        final LinearLayout cardsBox = new LinearLayout(act);
+        cardsBox.setOrientation(LinearLayout.VERTICAL);
+        content.addView(cardsBox, UiKit.fullWidthLp(act, 0));
+
+        final Runnable renderCards = new Runnable() {
+            @Override public void run() {
+                String q = enqSearchSafe(st.enqSearchQuery);
+                List<TeamAdminSync.TeamEnquiry> shown =
+                        new ArrayList<TeamAdminSync.TeamEnquiry>();
+                for (int i = 0; i < st.snap.enquiries.size(); i++) {
+                    TeamAdminSync.TeamEnquiry e = st.snap.enquiries.get(i);
+                    if (q.isEmpty()) {
+                        if (!"ALL".equals(st.ownerFilter)
+                                && !st.ownerFilter.equals(e.ownerKey)) continue;
+                        if (matchesEnqFilter(e, st.enqFilter)) shown.add(e);
+                    } else {
+                        if (matchesTeamEnqSearch(e, q)) shown.add(e);
+                    }
+                }
+                Collections.sort(shown, new Comparator<TeamAdminSync.TeamEnquiry>() {
             @Override public int compare(TeamAdminSync.TeamEnquiry a, TeamAdminSync.TeamEnquiry b) {
                 if ("name".equals(st.enqSort)) return a.name.compareToIgnoreCase(b.name);
                 if ("next_asc".equals(st.enqSort)) {
@@ -481,34 +544,89 @@ public class TeamAdminDialog {
                 return Long.compare(b.updatedAt, a.updatedAt);
             }
         });
-        TextView tvCnt = new TextView(act);
-        String cTxt = "Showing " + shown.size() + " enquiries"
-                + ("All".equals(st.enqFilter) ? "" : " \u2022 " + st.enqFilter);
-        tvCnt.setText(cTxt); tvCnt.setTextColor(p.muted);
-        tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
-        content.addView(tvCnt, UiKit.fullWidthLp(act, 8));
-        if (shown.isEmpty()) {
-            String et = "All".equals(st.enqFilter) ? "No matching enquiries"
-                    : "No matches for \"" + st.enqFilter + "\"";
-            LinearLayout ec = infoCard(act, p, et,
-                    "Tap All or change member filter to view more.");
-            if (!"All".equals(st.enqFilter)) {
-                TextView sa = EnquiryViews.filledChip(act, p, "Show All",
-                        new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        st.enqFilter = "All"; render.run();
+                if (!q.isEmpty()) {
+                    tvCnt.setText("Found " + shown.size() + " of "
+                            + st.snap.enquiries.size() + " enquiries"
+                            + ("ALL".equals(st.ownerFilter) ? "" : " (All Team)"));
+                } else {
+                    tvCnt.setText("Showing " + shown.size() + " enquiries"
+                            + ("All".equals(st.enqFilter)
+                            ? "" : " \u2022 " + st.enqFilter));
+                }
+                cardsBox.removeAllViews();
+                if (shown.isEmpty()) {
+                    if (!q.isEmpty()) {
+                        cardsBox.addView(infoCard(act, p, "No matching enquiry",
+                                "No enquiry found for \"" + q
+                                + "\". Check the phone number or tap Clear."));
+                    } else {
+                        cardsBox.addView(infoCard(act, p, "No matching enquiries",
+                                "Change member or status filter."));
+                        if (!"ALL".equals(st.ownerFilter)
+                                || !"All".equals(st.enqFilter)) {
+                            TextView bAll = EnquiryViews.outlinedChip(act, p,
+                                    "Show All", new View.OnClickListener() {
+                                @Override public void onClick(View v) {
+                                    st.ownerFilter = "ALL";
+                                    st.enqFilter = "All";
+                                    render.run();
+                                }
+                            });
+                            LinearLayout.LayoutParams al =
+                                    new LinearLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                            al.topMargin = UiKit.dp(act, 10);
+                            cardsBox.addView(bAll, al);
+                        }
                     }
-                });
-                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                sLp.topMargin = UiKit.dp(act, 10);
-                ec.addView(sa, sLp);
+                    return;
+                }
+                for (int i = 0; i < shown.size(); i++) {
+                    cardsBox.addView(buildEnquiryCard(act, p, st, myKey, myName, shown.get(i), reload, onChanged), UiKit.fullWidthLp(act, 10));
+                }
             }
-            content.addView(ec);
-            return;
-        }
-        for (int i = 0; i < shown.size(); i++) content.addView(buildEnquiryCard(act, p, st, myKey, myName, shown.get(i), reload, onChanged), UiKit.fullWidthLp(act, 10));
+        };
+        renderCards.run();
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int st1, int c, int a) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int st1, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                st.enqSearchQuery = s == null ? "" : s.toString();
+                renderCards.run();
+            }
+        });
+        btnClear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { etSearch.setText(""); }
+        });
+        btnSearch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                st.enqSearchOpen = !st.enqSearchOpen;
+                styleTeamSearchBtn(act, p, btnSearch, st.enqSearchOpen);
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager)
+                        act.getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (st.enqSearchOpen) {
+                    searchPanel.setVisibility(View.VISIBLE);
+                    etSearch.requestFocus();
+                    if (imm != null) {
+                        imm.showSoftInput(etSearch,
+                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    }
+                } else {
+                    if (imm != null && v.getWindowToken() != null) {
+                        imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                    }
+                    searchPanel.setVisibility(View.GONE);
+                    st.enqSearchQuery = "";
+                    etSearch.setText("");
+                }
+            }
+        });
     }
 
     private static void renderCustomers(final Activity act, final ThemeEngine.Palette p, final State st,
@@ -1945,5 +2063,46 @@ public class TeamAdminDialog {
                 if (ok) reload.run();
             }
         });
+    }
+
+    private static String enqSearchSafe(String x) {
+        return x == null ? "" : x.trim();
+    }
+
+    private static void styleTeamSearchBtn(
+            Activity act, ThemeEngine.Palette p, TextView btn, boolean open) {
+        btn.setText(open ? "\u2715 Search" : "Search");
+        btn.setTextColor(open ? EnquiryViews.onAccentColor(p.accent) : p.text);
+        btn.setBackground(UiKit.roundedRect(
+                open ? p.accent : p.card,
+                open ? 0 : p.border,
+                open ? 0 : UiKit.dp(act, 1),
+                UiKit.dp(act, 999)));
+    }
+
+    private static boolean matchesTeamEnqSearch(
+            TeamAdminSync.TeamEnquiry e, String rawQ) {
+        String q = enqSearchSafe(rawQ);
+        if (q.isEmpty()) return true;
+        String qD = q.replaceAll("[^0-9]", "");
+        String pD = e.phone == null ? "" : e.phone.replaceAll("[^0-9]", "");
+        boolean looksPhone = q.matches("[+0-9\\s\\-()]+");
+        if (looksPhone && !qD.isEmpty()) {
+            if (pD.contains(qD)) return true;
+            String core = qD;
+            while (core.length() > 10 && core.startsWith("0")) {
+                core = core.substring(1);
+            }
+            if (core.length() == 13 && core.startsWith("910")) {
+                core = core.substring(3);
+            } else if (core.length() == 12 && core.startsWith("91")) {
+                core = core.substring(2);
+            }
+            return !core.isEmpty() && pD.contains(core);
+        }
+        String ql = q.toLowerCase(Locale.US);
+        return enqSearchSafe(e.name).toLowerCase(Locale.US).contains(ql)
+                || enqSearchSafe(e.code).toLowerCase(Locale.US).contains(ql)
+                || (!qD.isEmpty() && pD.contains(qD));
     }
 }
