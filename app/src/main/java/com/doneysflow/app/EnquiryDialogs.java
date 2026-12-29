@@ -189,7 +189,7 @@ public class EnquiryDialogs {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
 
         final Spinner spStatus = styledSpinner(act, p, Arrays.asList(STATUS_LIST), isEdit ? existing.status : "Warm");
-        final EditText etRemark = UiKit.input(act, "Current status / remark (Malayalam supported)",
+        final EditText etRemark = UiKit.input(act, "Customer remarks (Malayalam supported)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etRemark.setSingleLine(false);
         etRemark.setMinLines(2);
@@ -359,8 +359,24 @@ public class EnquiryDialogs {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         addField(act, form, "Follow-up Date", fuBtn);
-        addField(act, form, "Current Status", spStatus);
-        addField(act, form, "Current Status / Remark", etRemark);
+        addField(act, form, "Current Stage", spStatus);
+        final String initSubEnq = (isEdit && existing.subStatus != null
+                && !existing.subStatus.trim().isEmpty())
+                ? existing.subStatus.trim() : "Select Status";
+        final List<String> subOptsEnq = new java.util.ArrayList<String>(
+                Arrays.asList(SUB_STATUS_LIST));
+        if (!"Select Status".equals(initSubEnq)) {
+            boolean foundSub = false;
+            for (int kk = 0; kk < subOptsEnq.size(); kk++) {
+                if (subOptsEnq.get(kk).equalsIgnoreCase(initSubEnq)) {
+                    foundSub = true; break;
+                }
+            }
+            if (!foundSub) subOptsEnq.add(1, initSubEnq);
+        }
+        final Spinner spSubStatus = styledSpinner(act, p, subOptsEnq, initSubEnq);
+        addField(act, form, "Current Status", spSubStatus);
+        addField(act, form, "Customer Remarks", etRemark);
         addField(act, form, "Next Follow-up Date", nextBtn);
         form.addView(quickDaysRow(act, p, nextBtn, nextRef));
 
@@ -466,6 +482,7 @@ public class EnquiryDialogs {
                         e.phone = ph;
                         e.model = md;
                         e.status = STATUS_LIST[spStatus.getSelectedItemPosition()];
+                        e.subStatus = selSubStatus(spSubStatus, subOptsEnq);
                         e.followUpDate = fuRef[0];
                         e.nextFollowUpDate = nextRef[0];
                         e.remark = etRemark.getText().toString().trim();
@@ -585,6 +602,7 @@ public class EnquiryDialogs {
                                         ? "" : ef.nextFollowUpDate);
                                 row.put("status", ef.status == null
                                         ? "Warm" : ef.status);
+                                row.put("sub_status", ef.subStatus == null ? "" : ef.subStatus);
                                 row.put("remark", ef.remark == null
                                         ? "" : ef.remark);
                                 row.put("test_drive", ef.testDrive ? 1 : 0);
@@ -1271,7 +1289,7 @@ public class EnquiryDialogs {
             android.content.ContentValues ucv =
                     new android.content.ContentValues();
             ucv.put("sync_uid", newUid);
-            ucv.put("updated_at", nowTs);
+            ucv.put("updated_at", nowTs + 1L);
             ucv.put("deleted", 0);
             sql.update("enquiries", ucv, "id = ?",
                     new String[]{String.valueOf(ef.id)});
