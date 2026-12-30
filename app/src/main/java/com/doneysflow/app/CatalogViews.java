@@ -358,6 +358,13 @@ public class CatalogViews {
     public static LinearLayout buildVehiclesTab(final Activity act, final CatalogStore catalog,
                                                 final String activeFilter, final FilterCb fcb,
                                                 final Runnable onChanged) {
+        return buildVehiclesTab(act, null, null, catalog, activeFilter, fcb, onChanged);
+    }
+
+    public static LinearLayout buildVehiclesTab(final Activity act, final UserDb db,
+                                                final EnquiryStore store, final CatalogStore catalog,
+                                                final String activeFilter, final FilterCb fcb,
+                                                final Runnable onChanged) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
         LinearLayout body = new LinearLayout(act);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -378,18 +385,57 @@ public class CatalogViews {
 
         LinearLayout actionRow = new LinearLayout(act);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        avLp.rightMargin = UiKit.dp(act, 8);
         actionRow.addView(EnquiryViews.filledChip(act, p, "+ Add Vehicle", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showVehicleDialog(act, catalog, null, new VehicleSavedCb() {
                     @Override
                     public void onSaved(String displayLabel) {
+                        long newVid = catalog.findLatestVehicleIdByLabel(displayLabel);
                         if (onChanged != null) onChanged.run();
+                        if (newVid > 0) {
+                            VehiclePhotoHelper.showPhotoManagerDialog(
+                                    act, catalog, newVid, onChanged);
+                        }
                     }
                 });
             }
-        }));
+        }), avLp);
+        final boolean lookupActive = store != null
+                && !VehicleLookupHelper.vehTabSelectedLabel.isEmpty();
+        if (store != null) {
+            View.OnClickListener lkClick = new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    java.util.List<VehicleLookupHelper.LookupVehicle> lvList =
+                            VehicleLookupHelper.buildLocalVehicleList(catalog, store);
+                    VehicleLookupHelper.showPickerDialog(act, p, lvList,
+                            new VehicleLookupHelper.PickCb() {
+                                @Override public void onPicked(VehicleLookupHelper.LookupVehicle lv) {
+                                    VehicleLookupHelper.vehTabSelectedLabel = lv.label;
+                                    VehicleLookupHelper.vehTabTeamMode = false;
+                                    if (onChanged != null) onChanged.run();
+                                }
+                            });
+                }
+            };
+            TextView btnLookup = lookupActive
+                    ? EnquiryViews.filledChip(act, p, "Vehicle Lookup", lkClick)
+                    : EnquiryViews.outlinedChip(act, p, "Vehicle Lookup", lkClick);
+            actionRow.addView(btnLookup);
+        }
         body.addView(actionRow, UiKit.fullWidthLp(act, 12));
+
+        if (lookupActive) {
+            LinearLayout lookupHost = new LinearLayout(act);
+            lookupHost.setOrientation(LinearLayout.VERTICAL);
+            VehicleLookupHelper.renderVehiclesTabLookup(
+                    act, p, db, store, catalog, lookupHost, onChanged);
+            body.addView(lookupHost, UiKit.fullWidthLp(act, 0));
+            return body;
+        }
 
         HorizontalScrollView hsv = new HorizontalScrollView(act);
         hsv.setHorizontalScrollBarEnabled(false);
@@ -584,7 +630,35 @@ public class CatalogViews {
 
         LinearLayout top = new LinearLayout(act);
         top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.TOP);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        int pCnt = VehiclePhotoHelper.photoCount(
+                v.photoFrontB64, v.photoSideB64, v.photoBackB64);
+        View vThumb = VehiclePhotoHelper.buildThumbView(
+                act, p, v.photoFrontB64, 58, 12, pCnt,
+                new View.OnClickListener() {
+                    @Override public void onClick(View vw) {
+                        if (VehiclePhotoHelper.photoCount(
+                                v.photoFrontB64, v.photoSideB64, v.photoBackB64) == 0) {
+                            VehiclePhotoHelper.showPhotoManagerDialog(
+                                    act, catalog, v.id, onChanged);
+                        } else {
+                            VehiclePhotoHelper.showGalleryViewer(
+                                    act, p, v.displayLabel(),
+                                    v.photoFrontB64, v.photoSideB64, v.photoBackB64, 0,
+                                    new Runnable() {
+                                        @Override public void run() {
+                                            VehiclePhotoHelper.showPhotoManagerDialog(
+                                                    act, catalog, v.id, onChanged);
+                                        }
+                                    });
+                        }
+                    }
+                });
+        LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(
+                UiKit.dp(act, 58), UiKit.dp(act, 58));
+        thLp.rightMargin = UiKit.dp(act, 11);
+        top.addView(vThumb, thLp);
 
         LinearLayout info = new LinearLayout(act);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -634,6 +708,14 @@ public class CatalogViews {
 
         LinearLayout acts = new LinearLayout(act);
         acts.setOrientation(LinearLayout.HORIZONTAL);
+        acts.addView(smallBtn(act, pCnt > 0 ? "Photos (" + pCnt + ")" : "Photos",
+                p.inputBg, p.accent, p.accent, new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                VehiclePhotoHelper.showPhotoManagerDialog(
+                        act, catalog, v.id, onChanged);
+            }
+        }), btnGap(act));
         acts.addView(smallBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() {
             @Override
             public void onClick(View view) {

@@ -387,7 +387,7 @@ public class MainActivity extends Activity {
                         },
                         refreshAndSync);
             } else if (tab == TAB_VEHICLES) {
-                inner = CatalogViews.buildVehiclesTab(this, catalog, vehFilter,
+                inner = CatalogViews.buildVehiclesTab(this, db, store, catalog, vehFilter,
                         new CatalogViews.FilterCb() {
                             @Override
                             public void onFilter(String f) {
@@ -597,6 +597,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (AvatarHelper.handleActivityResult(this, requestCode, resultCode, data)) return;
+        if (VehiclePhotoHelper.handleActivityResult(this, requestCode, resultCode, data)) return;
         RecordsExcelHelper.handleActivityResult(this, requestCode, resultCode, data);
     }
 

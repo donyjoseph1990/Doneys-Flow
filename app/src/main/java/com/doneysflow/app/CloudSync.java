@@ -202,7 +202,7 @@ public class CloudSync {
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, "
-                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status, current_activity FROM enquiries", null);
+                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status, current_activity, prev_models FROM enquiries", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
@@ -341,14 +341,21 @@ public class CloudSync {
     }
 
     private static void pushVehicles(SQLiteDatabase d, String ownerKey) throws Exception {
+        java.util.HashMap<String, Long> rUpd = new java.util.HashMap<String, Long>();
+        java.util.HashSet<String> rDel = new java.util.HashSet<String>();
+        fetchMeta("df_vehicles", ownerKey, rUpd, rDel);
         JSONArray batch = new JSONArray();
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, brand, model, variant, fuel, price, stock, td_available, notes, "
-                        + "created_at, updated_at, COALESCE(deleted, 0) FROM vehicles", null);
+                        + "created_at, updated_at, COALESCE(deleted, 0), "
+                        + "COALESCE(photo_front_b64, ''), COALESCE(photo_side_b64, ''), COALESCE(photo_back_b64, '') "
+                        + "FROM vehicles", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
                 if (uid.isEmpty()) continue;
+                Long rt = rUpd.get(uid);
+                if (rt != null && rt >= c.getLong(10)) continue;
                 JSONObject o = new JSONObject();
                 o.put("sync_uid", uid);
                 o.put("owner_key", ownerKey);
@@ -363,8 +370,11 @@ public class CloudSync {
                 o.put("created_at", safe(c.getString(9)));
                 o.put("updated_at", c.getLong(10));
                 o.put("deleted", c.getInt(11));
+                o.put("photo_front_b64", safe(c.getString(12)));
+                o.put("photo_side_b64", safe(c.getString(13)));
+                o.put("photo_back_b64", safe(c.getString(14)));
                 batch.put(o);
-                if (batch.length() >= 50) {
+                if (batch.length() >= 8) {
                     httpUpsert("df_vehicles", "sync_uid", batch);
                     batch = new JSONArray();
                 }
@@ -693,6 +703,9 @@ public class CloudSync {
                 cv.put("stock", safe(r.optString("stock", "In Stock")));
                 cv.put("td_available", r.optInt("td_available", 1));
                 cv.put("notes", safe(r.optString("notes", "")));
+                cv.put("photo_front_b64", safe(r.optString("photo_front_b64", "")));
+                cv.put("photo_side_b64", safe(r.optString("photo_side_b64", "")));
+                cv.put("photo_back_b64", safe(r.optString("photo_back_b64", "")));
                 cv.put("created_at", safe(r.optString("created_at", "")));
                 cv.put("updated_at", rUpd);
                 cv.put("deleted", r.optInt("deleted", 0));
@@ -904,7 +917,7 @@ public class CloudSync {
     private static void putExJson(JSONObject o, Cursor c) throws Exception {
         int ih = c.getColumnIndex("has_exchange");
         o.put("has_exchange", ih >= 0 ? c.getInt(ih) : 0);
-        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value", "exchange_ownership", "exchange_remark", "allotted_by_key", "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status", "current_activity"};
+        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value", "exchange_ownership", "exchange_remark", "allotted_by_key", "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status", "current_activity", "prev_models"};
         for (int i = 0; i < ks.length; i++) {
             int ix = c.getColumnIndex(ks[i]);
             o.put(ks[i], ix >= 0 ? safe(c.getString(ix)) : "");
@@ -924,6 +937,7 @@ public class CloudSync {
         cv.put("allotted_at", safe(r.optString("allotted_at", "")));
         cv.put("prev_owner_name", safe(r.optString("prev_owner_name", "")));
         cv.put("sub_status", safe(r.optString("sub_status", "")));
+        cv.put("prev_models", safe(r.optString("prev_models", "")));
                 cv.put("current_activity", safe(r.optString("current_activity", "")));
     }
 

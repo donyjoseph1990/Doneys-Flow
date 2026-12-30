@@ -58,7 +58,7 @@ public class TeamAdminDialog {
     private static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite"};
 
     private static class State {
-        String tab = "members", ownerFilter = "ALL", enqFilter = "All", enqSort = "updated_desc", custFilter = "All", error = "";
+        String tab = "members", ownerFilter = "ALL", enqFilter = "All", enqSort = "updated_desc", custFilter = "All", vehLookupLabel = "", error = "";
         TeamAdminSync.TeamSnapshot snap = new TeamAdminSync.TeamSnapshot();
         boolean loading = false;
         boolean enqSearchOpen = false;
@@ -399,14 +399,73 @@ public class TeamAdminDialog {
                                         final String myKey, final String myName,
                                         LinearLayout content, final Runnable render, final Runnable reload, final Runnable onChanged) {
         addOwnerChips(act, p, st, true, content, render);
+        HorizontalScrollView eTopHs = new HorizontalScrollView(act);
+        eTopHs.setHorizontalScrollBarEnabled(false);
         LinearLayout eTop = new LinearLayout(act); eTop.setOrientation(LinearLayout.HORIZONTAL);
         eTop.addView(EnquiryViews.filledChip(act, p, "+ Allot New", new View.OnClickListener() {
             @Override public void onClick(View v) { showNewAllotDialog(act, p, st, myKey, myName, reload); }
         }), actMargin(act));
+        final boolean teamLkActive = !st.vehLookupLabel.isEmpty();
+        final CatalogStore localCatTmp = st.dbRef != null ? new CatalogStore(st.dbRef) : null;
+        View.OnClickListener teamLkClick = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                List<VehicleLookupHelper.LookupVehicle> lvList =
+                        VehicleLookupHelper.buildTeamVehicleList(st.snap, localCatTmp);
+                VehicleLookupHelper.showPickerDialog(act, p, lvList,
+                        new VehicleLookupHelper.PickCb() {
+                            @Override public void onPicked(VehicleLookupHelper.LookupVehicle lv) {
+                                st.vehLookupLabel = lv.label;
+                                render.run();
+                            }
+                        });
+            }
+        };
+        eTop.addView(teamLkActive
+                ? EnquiryViews.filledChip(act, p, "Vehicle Lookup", teamLkClick)
+                : EnquiryViews.outlinedChip(act, p, "Vehicle Lookup", teamLkClick), actMargin(act));
         eTop.addView(EnquiryViews.outlinedChip(act, p, "Export Excel", new View.OnClickListener() {
             @Override public void onClick(View v) { RecordsExcelHelper.exportTeamExcel(act, st.snap); }
         }));
-        content.addView(eTop, UiKit.fullWidthLp(act, 8));
+        eTopHs.addView(eTop);
+        content.addView(eTopHs, UiKit.fullWidthLp(act, 8));
+        if (teamLkActive) {
+            LinearLayout lkHost = new LinearLayout(act);
+            lkHost.setOrientation(LinearLayout.VERTICAL);
+            VehicleLookupHelper.renderTeamLookup(
+                    act, p, st.snap, localCatTmp, st.vehLookupLabel, lkHost,
+                    new VehicleLookupHelper.PickCb() {
+                        @Override public void onPicked(VehicleLookupHelper.LookupVehicle lv) {
+                            st.vehLookupLabel = lv.label;
+                            render.run();
+                        }
+                    },
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            st.vehLookupLabel = "";
+                            render.run();
+                        }
+                    },
+                    new VehicleLookupHelper.TeamCardCb() {
+                        @Override public void onLog(TeamAdminSync.TeamEnquiry e) {
+                            showLogDialog(act, p, e, reload, onChanged);
+                        }
+                        @Override public void onAllot(TeamAdminSync.TeamEnquiry e) {
+                            showAllotSingleDialog(act, p, st, e, myKey, myName, reload, onChanged);
+                        }
+                        @Override public void onEdit(TeamAdminSync.TeamEnquiry e) {
+                            showEditEnquiryDialog(act, p, e, reload, onChanged);
+                        }
+                        @Override public void onDelete(TeamAdminSync.TeamEnquiry e) {}
+                        @Override public void onToggleFav(TeamAdminSync.TeamEnquiry e) {}
+                        @Override public void onPdf(TeamAdminSync.TeamEnquiry e) {
+                            PdfShareHelper.showTeamEnquiryPdfOptions(act, e, st.snap.logs);
+                        }
+                        @Override public void onReload() { reload.run(); }
+                    },
+                    render);
+            content.addView(lkHost, UiKit.fullWidthLp(act, 0));
+            return;
+        }
         LinearLayout sortRow = new LinearLayout(act); sortRow.setOrientation(LinearLayout.HORIZONTAL);
         String sortLabel = "next_asc".equals(st.enqSort) ? "Soonest" : "name".equals(st.enqSort) ? "A\u2013Z" : "Latest";
         sortRow.addView(EnquiryViews.outlinedChip(act, p, "Sort: " + sortLabel, new View.OnClickListener() {
@@ -736,13 +795,28 @@ public class TeamAdminDialog {
         top.setGravity(Gravity.TOP);
         LinearLayout info = new LinearLayout(act);
         info.setOrientation(LinearLayout.VERTICAL);
+        TeamAdminSync.TeamUser owUser = VehicleLookupHelper.findUser(st.snap, e.ownerKey);
+        String owNm = owUser != null ? owUser.name : ownerName(st.snap, e.ownerKey);
+        String owAv = owUser != null ? owUser.avatarB64 : "";
+        LinearLayout owRow = new LinearLayout(act);
+        owRow.setOrientation(LinearLayout.HORIZONTAL);
+        owRow.setGravity(Gravity.CENTER_VERTICAL);
+        View owDp = AvatarHelper.buildAvatarView(act, p, e.ownerKey, owNm, owAv, 22);
+        LinearLayout.LayoutParams odLp = new LinearLayout.LayoutParams(
+                UiKit.dp(act, 22), UiKit.dp(act, 22));
+        odLp.rightMargin = UiKit.dp(act, 6);
+        owRow.addView(owDp, odLp);
         TextView tvOw = new TextView(act);
-        tvOw.setText(ownerName(st.snap, e.ownerKey) + " \u2022 " + e.code
+        tvOw.setText(owNm + " \u2022 " + e.code
                 + (e.city.isEmpty() ? "" : " \u2022 " + e.city));
         tvOw.setTextColor(p.accent);
         tvOw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         tvOw.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        info.addView(tvOw);
+        tvOw.setSingleLine(true);
+        tvOw.setEllipsize(TextUtils.TruncateAt.END);
+        owRow.addView(tvOw, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        info.addView(owRow, UiKit.fullWidthLp(act, 2));
         TextView tvNm = new TextView(act);
         tvNm.setText(e.name); tvNm.setTextColor(p.text);
         tvNm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
@@ -1052,6 +1126,7 @@ public class TeamAdminDialog {
                 InputType.TYPE_CLASS_TEXT);
         etNm.setText(e.name); etPh.setText(e.phone); etMd.setText(e.model);
         etRm.setText(e.remark); etCt.setText(e.city); etBg.setText(e.budget);
+        final String origModel = e.model == null ? "" : e.model.trim();
         final String[] fu = {e.followUpDate.isEmpty()
                 ? EnquiryStore.todayIso() : e.followUpDate};
         final String[] nx = {e.nextFollowUpDate};
@@ -1130,6 +1205,10 @@ public class TeamAdminDialog {
                         String md = etMd.getText().toString().trim();
                         if (nm.isEmpty() || ph.isEmpty() || md.isEmpty()) {
                             toast(act, "Enter Name, Phone & Model"); return;
+                        }
+                        if (!origModel.isEmpty() && !origModel.equalsIgnoreCase(md)) {
+                            e.prevModels = VehicleLookupHelper.appendPrevModel(
+                                    e.prevModels, origModel, EnquiryStore.todayIso());
                         }
                         e.name = nm; e.phone = ph; e.model = md;
                         e.followUpDate = fu[0]; e.nextFollowUpDate = nx[0];

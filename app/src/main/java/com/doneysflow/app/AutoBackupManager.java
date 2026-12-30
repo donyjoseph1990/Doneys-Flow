@@ -82,7 +82,7 @@ public class AutoBackupManager {
             "is_favorite", "has_exchange", "exchange_model",
             "exchange_year", "exchange_km", "exchange_value",
             "exchange_ownership", "exchange_remark", "allotted_by_key",
-            "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status", "current_activity"
+            "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status", "current_activity", "prev_models"
     };
     private static final String[] LOG_COLS = {
             "sync_uid", "owner_key", "enquiry_uid", "log_date",
@@ -94,7 +94,7 @@ public class AutoBackupManager {
     };
     private static final String[] VEH_COLS = {
             "sync_uid", "owner_key", "brand", "model", "variant", "fuel",
-            "price", "stock", "td_available", "notes", "created_at",
+            "price", "stock", "td_available", "notes", "photo_front_b64", "photo_side_b64", "photo_back_b64", "created_at",
             "updated_at", "deleted"
     };
     private static final String[] OPT_COLS = {
@@ -556,7 +556,8 @@ public class AutoBackupManager {
             if (remoteDeleted.contains(uid)) continue;
             if (rt != null && rt >= o.optLong("updated_at", 0L)) continue;
             chunk.put(o);
-            if (chunk.length() >= 40) {
+            int maxChunk = "df_vehicles".equals(table) ? 8 : 40;
+            if (chunk.length() >= maxChunk) {
                 httpUpsert(table, "sync_uid", chunk);
                 chunk = new JSONArray();
             }

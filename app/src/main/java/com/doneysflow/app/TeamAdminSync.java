@@ -46,7 +46,7 @@ public class TeamAdminSync {
     public static class TeamEnquiry {
         public String syncUid = "", ownerKey = "", code = "", name = "", phone = "", model = "";
         public String city = "", source = "Walk-in", finance = "Finance", budget = "";
-        public String followUpDate = "", nextFollowUpDate = "", status = "Warm", subStatus = "", currentActivity = "", remark = "", createdAt = "";
+        public String followUpDate = "", nextFollowUpDate = "", status = "Warm", subStatus = "", currentActivity = "", prevModels = "", remark = "", createdAt = "";
         public boolean testDrive = false, homeMeet = false, favorite = false;
         public boolean hasExchange = false;
         public String exchangeModel = "", exchangeYear = "", exchangeKm = "", exchangeValue = "";
@@ -66,12 +66,29 @@ public class TeamAdminSync {
         public long updatedAt;
     }
 
+    public static class TeamVehicle {
+        public String syncUid = "", ownerKey = "", brand = "", model = "", variant = "";
+        public String fuel = "Petrol", price = "", stock = "In Stock", notes = "";
+        public String photoFrontB64 = "", photoSideB64 = "", photoBackB64 = "";
+        public boolean tdAvailable = true;
+        public long updatedAt;
+
+        public String displayLabel() {
+            StringBuilder sb = new StringBuilder();
+            if (!safe(brand).isEmpty()) sb.append(safe(brand)).append(" ");
+            sb.append(safe(model));
+            if (!safe(variant).isEmpty()) sb.append(" - ").append(safe(variant));
+            return sb.toString().trim();
+        }
+    }
+
     public static class TeamSnapshot {
         public List<TeamUser> users = new ArrayList<TeamUser>();
         public List<AdminEntry> admins = new ArrayList<AdminEntry>();
         public List<TeamEnquiry> enquiries = new ArrayList<TeamEnquiry>();
         public List<TeamCustomer> customers = new ArrayList<TeamCustomer>();
         public List<TeamLog> logs = new ArrayList<TeamLog>();
+        public List<TeamVehicle> vehicles = new ArrayList<TeamVehicle>();
     }
 
     public interface RoleCallback { void onResult(boolean isAdmin); }
@@ -204,7 +221,7 @@ public class TeamAdminSync {
                         snap.users.add(u);
                     }
                     JSONArray eArr = new JSONArray(httpGet(base()
-                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value,exchange_ownership,exchange_remark,allotted_by_key,allotted_by_name,allotted_at,prev_owner_name,sub_status,current_activity&order=updated_at.desc&limit=5000"));
+                            + "/rest/v1/df_enquiries?deleted=eq.0&select=sync_uid,owner_key,code,name,phone,model,city,source,finance,budget,follow_up_date,next_follow_up_date,status,remark,test_drive,home_meet,created_at,updated_at,is_favorite,has_exchange,exchange_model,exchange_year,exchange_km,exchange_value,exchange_ownership,exchange_remark,allotted_by_key,allotted_by_name,allotted_at,prev_owner_name,sub_status,current_activity,prev_models&order=updated_at.desc&limit=5000"));
                     for (int i = 0; i < eArr.length(); i++) {
                         JSONObject r = eArr.getJSONObject(i);
                         TeamEnquiry e = new TeamEnquiry();
@@ -219,6 +236,7 @@ public class TeamAdminSync {
                         if (e.status.isEmpty()) e.status = "Warm";
                         e.subStatus = safe(r.optString("sub_status", ""));
                         e.currentActivity = safe(r.optString("current_activity", ""));
+                        e.prevModels = safe(r.optString("prev_models", ""));
                         e.remark = safe(r.optString("remark", ""));
                         e.testDrive = r.optInt("test_drive", 0) == 1; e.homeMeet = r.optInt("home_meet", 0) == 1;
                         e.favorite = r.optInt("is_favorite", 0) == 1;
@@ -263,6 +281,50 @@ public class TeamAdminSync {
                         l.remark = safe(r.optString("remark", ""));
                         l.updatedAt = r.optLong("updated_at", 0L);
                         snap.logs.add(l);
+                    }
+                    try {
+                        JSONArray vArr = new JSONArray(httpGet(base()
+                                + "/rest/v1/df_vehicles?deleted=eq.0&select=sync_uid,owner_key,brand,model,variant,fuel,price,stock,td_available,notes,photo_front_b64,photo_side_b64,photo_back_b64,updated_at&limit=500"));
+                        for (int i = 0; i < vArr.length(); i++) {
+                            JSONObject r = vArr.getJSONObject(i);
+                            TeamVehicle tv = new TeamVehicle();
+                            tv.syncUid = safe(r.optString("sync_uid", ""));
+                            tv.ownerKey = safe(r.optString("owner_key", ""));
+                            tv.brand = safe(r.optString("brand", ""));
+                            tv.model = safe(r.optString("model", ""));
+                            tv.variant = safe(r.optString("variant", ""));
+                            tv.fuel = safe(r.optString("fuel", "Petrol"));
+                            tv.price = safe(r.optString("price", ""));
+                            tv.stock = safe(r.optString("stock", "In Stock"));
+                            tv.tdAvailable = r.optInt("td_available", 1) == 1;
+                            tv.notes = safe(r.optString("notes", ""));
+                            tv.photoFrontB64 = safe(r.optString("photo_front_b64", ""));
+                            tv.photoSideB64 = safe(r.optString("photo_side_b64", ""));
+                            tv.photoBackB64 = safe(r.optString("photo_back_b64", ""));
+                            tv.updatedAt = r.optLong("updated_at", 0L);
+                            snap.vehicles.add(tv);
+                        }
+                    } catch (Exception ignored) {
+                        try {
+                            JSONArray vArr2 = new JSONArray(httpGet(base()
+                                    + "/rest/v1/df_vehicles?deleted=eq.0&select=sync_uid,owner_key,brand,model,variant,fuel,price,stock,td_available,notes,updated_at&limit=500"));
+                            for (int i = 0; i < vArr2.length(); i++) {
+                                JSONObject r = vArr2.getJSONObject(i);
+                                TeamVehicle tv = new TeamVehicle();
+                                tv.syncUid = safe(r.optString("sync_uid", ""));
+                                tv.ownerKey = safe(r.optString("owner_key", ""));
+                                tv.brand = safe(r.optString("brand", ""));
+                                tv.model = safe(r.optString("model", ""));
+                                tv.variant = safe(r.optString("variant", ""));
+                                tv.fuel = safe(r.optString("fuel", "Petrol"));
+                                tv.price = safe(r.optString("price", ""));
+                                tv.stock = safe(r.optString("stock", "In Stock"));
+                                tv.tdAvailable = r.optInt("td_available", 1) == 1;
+                                tv.notes = safe(r.optString("notes", ""));
+                                tv.updatedAt = r.optLong("updated_at", 0L);
+                                snap.vehicles.add(tv);
+                            }
+                        } catch (Exception ignored2) {}
                     }
                     if (!viewerIsSuper) filterOutSuper(snap);
                     postMain(new Runnable() { @Override public void run() { if (cb != null) cb.onResult(true, snap, ""); } });
@@ -522,7 +584,7 @@ if (cb != null) cb.onResult(false, em); } });
         o.put("name", e.name); o.put("phone", e.phone); o.put("model", e.model); o.put("city", e.city);
         o.put("source", e.source); o.put("finance", e.finance); o.put("budget", e.budget);
         o.put("follow_up_date", e.followUpDate); o.put("next_follow_up_date", e.nextFollowUpDate);
-        o.put("status", e.status); o.put("sub_status", safe(e.subStatus)); o.put("current_activity", safe(e.currentActivity)); o.put("remark", e.remark);
+        o.put("status", e.status); o.put("sub_status", safe(e.subStatus)); o.put("current_activity", safe(e.currentActivity)); o.put("prev_models", safe(e.prevModels)); o.put("remark", e.remark);
         o.put("test_drive", e.testDrive ? 1 : 0); o.put("home_meet", e.homeMeet ? 1 : 0);
         o.put("is_favorite", e.favorite ? 1 : 0);
         o.put("has_exchange", e.hasExchange ? 1 : 0);

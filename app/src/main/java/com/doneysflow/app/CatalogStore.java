@@ -90,6 +90,9 @@ public class CatalogStore {
         public boolean tdAvailable = true;
         public String notes = "";
         public String createdAt = "";
+        public String photoFrontB64 = "";
+        public String photoSideB64 = "";
+        public String photoBackB64 = "";
 
         public String displayLabel() {
             StringBuilder sb = new StringBuilder();
@@ -585,7 +588,8 @@ public class CatalogStore {
     public List<Vehicle> getVehicles() {
         List<Vehicle> list = new ArrayList<>();
         Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT id, brand, model, variant, fuel, price, stock, td_available, notes, created_at "
+                "SELECT id, brand, model, variant, fuel, price, stock, td_available, notes, created_at, "
+                        + "COALESCE(photo_front_b64, ''), COALESCE(photo_side_b64, ''), COALESCE(photo_back_b64, '') "
                         + "FROM vehicles WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
@@ -602,6 +606,9 @@ public class CatalogStore {
                 v.tdAvailable = c.getInt(7) == 1;
                 v.notes = safe(c.getString(8));
                 v.createdAt = safe(c.getString(9));
+                v.photoFrontB64 = safe(c.getString(10));
+                v.photoSideB64 = safe(c.getString(11));
+                v.photoBackB64 = safe(c.getString(12));
                 list.add(v);
             }
         } finally {
@@ -704,4 +711,38 @@ public class CatalogStore {
         }
     }
 
+
+    public void updateVehiclePhotos(long id, String frontB64, String sideB64, String backB64) {
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("photo_front_b64", safe(frontB64));
+            cv.put("photo_side_b64", safe(sideB64));
+            cv.put("photo_back_b64", safe(backB64));
+            cv.put("updated_at", System.currentTimeMillis());
+            db.getWritableDatabase().update("vehicles", cv, "id = ?",
+                    new String[]{String.valueOf(id)});
+        } finally {
+            AutoBackupManager.notifyDataChanged();
+        }
+    }
+
+    public Vehicle getVehicleById(long id) {
+        List<Vehicle> all = getVehicles();
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).id == id) return all.get(i);
+        }
+        return null;
+    }
+
+    public long findLatestVehicleIdByLabel(String label) {
+        String target = safe(label);
+        if (target.isEmpty()) return -1L;
+        List<Vehicle> all = getVehicles();
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).displayLabel().equalsIgnoreCase(target)) {
+                return all.get(i).id;
+            }
+        }
+        return -1L;
+    }
 }

@@ -122,6 +122,7 @@ public class EnquiryStore {
         cv.put("status", safe(e.status).isEmpty() ? "Warm" : e.status);
         cv.put("sub_status", safe(e.subStatus));
         cv.put("current_activity", safe(e.currentActivity));
+        cv.put("prev_models", safe(e.prevModels));
         cv.put("remark", safe(e.remark));
         cv.put("test_drive", e.testDrive ? 1 : 0);
         cv.put("home_meet", e.homeMeet ? 1 : 0);
@@ -187,9 +188,29 @@ public class EnquiryStore {
 
     public void update(Enquiry e) {
         try {
-        long now = System.currentTimeMillis();
-        db.getWritableDatabase().update("enquiries", toValues(e, now), "id = ?", new String[]{String.valueOf(e.id)});
-    
+            SQLiteDatabase sqlDb = db.getWritableDatabase();
+            Cursor c = sqlDb.rawQuery(
+                    "SELECT model, COALESCE(prev_models, '') FROM enquiries WHERE id = ? LIMIT 1",
+                    new String[]{String.valueOf(e.id)});
+            try {
+                if (c.moveToFirst()) {
+                    String oldModel = safe(c.getString(0));
+                    String oldPrev = safe(c.getString(1));
+                    String basePrev = (e.prevModels != null && !e.prevModels.trim().isEmpty())
+                            ? e.prevModels : oldPrev;
+                    String newModel = safe(e.model);
+                    if (!oldModel.isEmpty() && !oldModel.equalsIgnoreCase(newModel)) {
+                        e.prevModels = VehicleLookupHelper.appendPrevModel(
+                                basePrev, oldModel, todayIso());
+                    } else {
+                        e.prevModels = basePrev;
+                    }
+                }
+            } finally {
+                c.close();
+            }
+            long now = System.currentTimeMillis();
+            sqlDb.update("enquiries", toValues(e, now), "id = ?", new String[]{String.valueOf(e.id)});
         } finally {
             AutoBackupManager.notifyDataChanged();
         }
@@ -289,7 +310,7 @@ public class EnquiryStore {
         Cursor c = db.getReadableDatabase().rawQuery(
                 "SELECT id, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, created_at "
-                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status, current_activity FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
+                        + ", is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status, current_activity, prev_models FROM enquiries WHERE COALESCE(deleted, 0) = 0 ORDER BY id DESC", null);
         try {
             while (c.moveToNext()) {
                 Enquiry e = new Enquiry();
@@ -337,6 +358,8 @@ public class EnquiryStore {
                 e.subStatus = ss >= 0 ? safe(c.getString(ss)) : "";
                 int ca = c.getColumnIndex("current_activity");
                 e.currentActivity = ca >= 0 ? safe(c.getString(ca)) : "";
+                int pm = c.getColumnIndex("prev_models");
+                e.prevModels = pm >= 0 ? safe(c.getString(pm)) : "";
                 e.createdAt = safe(c.getString(15));
                 list.add(e);
             }

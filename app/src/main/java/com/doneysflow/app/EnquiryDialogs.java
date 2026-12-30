@@ -636,6 +636,7 @@ public class EnquiryDialogs {
                                         ? "Warm" : ef.status);
                                 row.put("sub_status", ef.subStatus == null ? "" : ef.subStatus);
                                 row.put("current_activity", ef.currentActivity == null ? "" : ef.currentActivity);
+                                row.put("prev_models", "");
                                 row.put("remark", ef.remark == null
                                         ? "" : ef.remark);
                                 row.put("test_drive", ef.testDrive ? 1 : 0);

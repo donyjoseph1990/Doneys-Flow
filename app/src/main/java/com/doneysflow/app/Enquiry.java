@@ -15,6 +15,7 @@ public class Enquiry {
     public String status = "Warm";
     public String subStatus = "";
     public String currentActivity = "";
+    public String prevModels = "";
     public String remark = "";
     public boolean testDrive = false;
     public boolean homeMeet = false;
