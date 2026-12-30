@@ -48,11 +48,38 @@ public class EnquiryDialogs {
             "Postponed"
     };
 
-    private static String selSubStatus(Spinner sp, List<String> opts) {
+    public static final String[] ACTIVITY_LIST = {
+            "Select Activity",
+            "Sample 1",
+            "Sample 2",
+            "Sample 3"
+    };
+
+    public static List<String> buildOptionList(String[] base, String placeholder, String current) {
+        List<String> out = new ArrayList<String>(Arrays.asList(base));
+        String cur = current == null ? "" : current.trim();
+        if (!cur.isEmpty() && !placeholder.equalsIgnoreCase(cur)) {
+            boolean found = false;
+            for (int i = 0; i < out.size(); i++) {
+                if (out.get(i).equalsIgnoreCase(cur)) { found = true; break; }
+            }
+            if (!found) out.add(1, cur);
+        }
+        return out;
+    }
+
+    public static String selSubStatus(Spinner sp, List<String> opts) {
         int pos = sp.getSelectedItemPosition();
         if (pos <= 0 || pos >= opts.size()) return "";
         String v = opts.get(pos);
         return "Select Status".equalsIgnoreCase(v) ? "" : v;
+    }
+
+    public static String selActivity(Spinner sp, List<String> opts) {
+        int pos = sp.getSelectedItemPosition();
+        if (pos <= 0 || pos >= opts.size()) return "";
+        String v = opts.get(pos);
+        return "Select Activity".equalsIgnoreCase(v) ? "" : v;
     }
 
     private static final String CUSTOM_VEHICLE_OPT = "Custom / Type manually...";
@@ -313,7 +340,6 @@ public class EnquiryDialogs {
         final String[] nextRef = {isEdit
                 ? existing.nextFollowUpDate : EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 2)};
         final boolean[] tdRef = {isEdit && existing.testDrive};
-        final boolean[] f2fRef = {isEdit && existing.homeMeet};
         final boolean[] favRef = {isEdit && existing.favorite};
 
         final TextView fuBtn = dateButton(act, p, EnquiryStore.formatDate(fuRef[0]));
@@ -385,7 +411,13 @@ public class EnquiryDialogs {
         LinearLayout.LayoutParams ynLp = UiKit.fullWidthLp(act, 6);
         ynLp.topMargin = UiKit.dp(act, 12);
         form.addView(ynContainer, ynLp);
-        bindYnRows(act, p, ynContainer, tdRef, f2fRef);
+        bindYnRows(act, p, ynContainer, tdRef);
+        final String initActEnq = (isEdit && existing.currentActivity != null
+                && !existing.currentActivity.trim().isEmpty())
+                ? existing.currentActivity.trim() : "Select Activity";
+        final List<String> actOptsEnq = buildOptionList(ACTIVITY_LIST, "Select Activity", initActEnq);
+        final Spinner spActivity = styledSpinner(act, p, actOptsEnq, initActEnq);
+        addField(act, form, "Current Activity", spActivity);
 
         final TextView favToggle = new TextView(act);
         favToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
@@ -483,6 +515,7 @@ public class EnquiryDialogs {
                         e.model = md;
                         e.status = STATUS_LIST[spStatus.getSelectedItemPosition()];
                         e.subStatus = selSubStatus(spSubStatus, subOptsEnq);
+                        e.currentActivity = selActivity(spActivity, actOptsEnq);
                         e.followUpDate = fuRef[0];
                         e.nextFollowUpDate = nextRef[0];
                         e.remark = etRemark.getText().toString().trim();
@@ -491,7 +524,6 @@ public class EnquiryDialogs {
                         e.finance = spFinance.getSelectedItem() != null ? spFinance.getSelectedItem().toString() : "";
                         e.budget = etBudget.getText().toString().trim();
                         e.testDrive = tdRef[0];
-                        e.homeMeet = f2fRef[0];
                         e.favorite = favRef[0];
                         e.hasExchange = exRef[0];
                         e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : "";
@@ -603,6 +635,7 @@ public class EnquiryDialogs {
                                 row.put("status", ef.status == null
                                         ? "Warm" : ef.status);
                                 row.put("sub_status", ef.subStatus == null ? "" : ef.subStatus);
+                                row.put("current_activity", ef.currentActivity == null ? "" : ef.currentActivity);
                                 row.put("remark", ef.remark == null
                                         ? "" : ef.remark);
                                 row.put("test_drive", ef.testDrive ? 1 : 0);
@@ -711,7 +744,6 @@ public class EnquiryDialogs {
         final String[] nextRef = {
                 EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 3)};
         final boolean[] tdRef = {e.testDrive};
-        final boolean[] f2fRef = {e.homeMeet};
         final boolean[] changedRef = {false};
 
         final TextView fuBtn = dateButton(
@@ -754,7 +786,12 @@ public class EnquiryDialogs {
         LinearLayout.LayoutParams ynLp = UiKit.fullWidthLp(act, 6);
         ynLp.topMargin = UiKit.dp(act, 12);
         form.addView(ynContainer, ynLp);
-        bindYnRows(act, p, ynContainer, tdRef, f2fRef);
+        bindYnRows(act, p, ynContainer, tdRef);
+        final String initActLog = (e.currentActivity == null || e.currentActivity.trim().isEmpty())
+                ? "Select Activity" : e.currentActivity.trim();
+        final List<String> actOptsLog = buildOptionList(ACTIVITY_LIST, "Select Activity", initActLog);
+        final Spinner spActivityLog = styledSpinner(act, p, actOptsLog, initActLog);
+        addField(act, form, "Current Activity", spActivityLog);
 
         LinearLayout remBox = new LinearLayout(act);
         remBox.setOrientation(LinearLayout.VERTICAL);
@@ -809,7 +846,8 @@ public class EnquiryDialogs {
             @Override public void onClick(View v) {
                 String stNow = STATUS_LIST[spStatus.getSelectedItemPosition()];
                 String subNow = selSubStatus(spSubStatus, subOpts);
-                showAddRemarkPopup(act, p, store, e, fuRef[0], stNow, subNow,
+                String actNow = selActivity(spActivityLog, actOptsLog);
+                showAddRemarkPopup(act, p, store, e, fuRef[0], stNow, subNow, actNow,
                         new Runnable() {
                     @Override public void run() {
                         changedRef[0] = true;
@@ -843,13 +881,14 @@ public class EnquiryDialogs {
                     @Override public void onClick(View v) {
                         String stF = STATUS_LIST[spStatus.getSelectedItemPosition()];
                         String subF = selSubStatus(spSubStatus, subOpts);
+                        String actF = selActivity(spActivityLog, actOptsLog);
                         store.updateFollowUpDetails(
-                                e.id, fuRef[0], stF, subF,
-                                nextRef[0], tdRef[0], f2fRef[0]);
+                                e.id, fuRef[0], stF, subF, actF,
+                                nextRef[0], tdRef[0], e.homeMeet);
                         e.followUpDate = fuRef[0];
-                        e.status = stF; e.subStatus = subF;
+                        e.status = stF; e.subStatus = subF; e.currentActivity = actF;
                         e.nextFollowUpDate = nextRef[0];
-                        e.testDrive = tdRef[0]; e.homeMeet = f2fRef[0];
+                        e.testDrive = tdRef[0];
                         changedRef[0] = true;
                         toast(act, "Follow-up updated");
                         dlg.dismiss();
@@ -864,7 +903,7 @@ public class EnquiryDialogs {
             final Activity act, final ThemeEngine.Palette p,
             final EnquiryStore store, final Enquiry e,
             final String logDate, final String status, final String subStatus,
-            final Runnable onAdded) {
+            final String currentActivity, final Runnable onAdded) {
         LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 10),
@@ -903,8 +942,9 @@ public class EnquiryDialogs {
                             toast(act, "Please write a remark");
                             return;
                         }
-                        store.addRemarkOnly(e.id, logDate, status, subStatus, rm);
+                        store.addRemarkOnly(e.id, logDate, status, subStatus, currentActivity, rm);
                         e.subStatus = subStatus;
+                        e.currentActivity = currentActivity;
                         e.remark = rm;
                         e.followUpDate = logDate;
                         e.status = status;
@@ -918,10 +958,17 @@ public class EnquiryDialogs {
         pop.show();
     }
 
-    private static String fmtStage(String st, String sub) {
+    public static String fmtStage(String st, String sub) {
         String a = st == null ? "" : st.trim();
         String b = sub == null ? "" : sub.trim();
         return b.isEmpty() ? a : a + " \u2022 " + b;
+    }
+
+    public static String fmtStageAct(String st, String sub, String act) {
+        String base = fmtStage(st, sub);
+        String c = act == null ? "" : act.trim();
+        if (c.isEmpty()) return base;
+        return base.isEmpty() ? c : base + " \u2022 " + c;
     }
 
     private static void fillLogPreview(
@@ -933,12 +980,12 @@ public class EnquiryDialogs {
             Enquiry.FollowUpLog top = logs.get(0);
             tvCurMeta.setVisibility(View.VISIBLE);
             tvCurMeta.setText(EnquiryStore.formatDateTime(
-                    top.logDate, top.updatedAt) + " \u2022 " + fmtStage(top.status, top.subStatus));
+                    top.logDate, top.updatedAt) + " \u2022 " + fmtStageAct(top.status, top.subStatus, top.currentActivity));
             tvCurRem.setText(top.remark);
         } else if (e.remark != null && !e.remark.trim().isEmpty()) {
             tvCurMeta.setVisibility(View.VISIBLE);
             tvCurMeta.setText(EnquiryStore.formatDate(e.followUpDate)
-                    + " \u2022 " + fmtStage(e.status, e.subStatus));
+                    + " \u2022 " + fmtStageAct(e.status, e.subStatus, e.currentActivity));
             tvCurRem.setText(e.remark.trim());
         } else {
             tvCurMeta.setVisibility(View.GONE);
@@ -962,7 +1009,7 @@ public class EnquiryDialogs {
 
             TextView meta = new TextView(act);
             meta.setText(EnquiryStore.formatDateTime(l.logDate, l.updatedAt)
-                    + " \u2022 " + fmtStage(l.status, l.subStatus));
+                    + " \u2022 " + fmtStageAct(l.status, l.subStatus, l.currentActivity));
             meta.setTextColor(p.accent);
             meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             meta.setTypeface(Typeface.create(
@@ -980,7 +1027,7 @@ public class EnquiryDialogs {
 
     private static void bindYnRows(final Activity act, final ThemeEngine.Palette p,
                                    final LinearLayout container,
-                                   final boolean[] tdRef, final boolean[] f2fRef) {
+                                   final boolean[] tdRef) {
         container.removeAllViews();
         container.addView(buildYnRow(act, p, "Test Drive", tdRef[0], new BoolCallback() {
             @Override
@@ -990,21 +1037,7 @@ public class EnquiryDialogs {
                     container.post(new Runnable() {
                         @Override
                         public void run() {
-                            bindYnRows(act, p, container, tdRef, f2fRef);
-                        }
-                    });
-                }
-            }
-        }), UiKit.fullWidthLp(act, 8));
-        container.addView(buildYnRow(act, p, "Home / F2F Meet", f2fRef[0], new BoolCallback() {
-            @Override
-            public void onChanged(boolean value) {
-                if (f2fRef[0] != value) {
-                    f2fRef[0] = value;
-                    container.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            bindYnRows(act, p, container, tdRef, f2fRef);
+                            bindYnRows(act, p, container, tdRef);
                         }
                     });
                 }

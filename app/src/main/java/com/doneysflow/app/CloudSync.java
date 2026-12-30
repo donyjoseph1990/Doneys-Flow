@@ -202,7 +202,7 @@ public class CloudSync {
         Cursor c = d.rawQuery(
                 "SELECT sync_uid, code, name, phone, model, city, source, finance, budget, "
                         + "follow_up_date, next_follow_up_date, status, remark, test_drive, home_meet, "
-                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status FROM enquiries", null);
+                        + "created_at, updated_at, COALESCE(deleted, 0), is_favorite , has_exchange, exchange_model, exchange_year, exchange_km, exchange_value , exchange_ownership, exchange_remark , allotted_by_key, allotted_by_name, allotted_at, prev_owner_name, sub_status, current_activity FROM enquiries", null);
         try {
             while (c.moveToNext()) {
                 String uid = safe(c.getString(0));
@@ -263,7 +263,7 @@ public class CloudSync {
                 new java.util.ArrayList<String>();
         JSONArray batch = new JSONArray();
         Cursor c = d.rawQuery(
-                "SELECT sync_uid, enquiry_uid, log_date, status, remark, updated_at, COALESCE(deleted, 0), COALESCE(sub_status, '') AS sub_status "
+                "SELECT sync_uid, enquiry_uid, log_date, status, remark, updated_at, COALESCE(deleted, 0), COALESCE(sub_status, '') AS sub_status, COALESCE(current_activity, '') AS current_activity "
                         + "FROM follow_up_logs", null);
         try {
             while (c.moveToNext()) {
@@ -285,6 +285,8 @@ public class CloudSync {
                 o.put("status", safe(c.getString(3)));
                 int sIdx = c.getColumnIndex("sub_status");
                 o.put("sub_status", sIdx >= 0 ? safe(c.getString(sIdx)) : "");
+                int caIdx = c.getColumnIndex("current_activity");
+                o.put("current_activity", caIdx >= 0 ? safe(c.getString(caIdx)) : "");
                 o.put("remark", safe(c.getString(4)));
                 o.put("updated_at", c.getLong(5));
                 o.put("deleted", c.getInt(6));
@@ -573,6 +575,7 @@ public class CloudSync {
                 cv.put("log_date", safe(r.optString("log_date", "")));
                 cv.put("status", safe(r.optString("status", "")));
                 cv.put("sub_status", safe(r.optString("sub_status", "")));
+                cv.put("current_activity", safe(r.optString("current_activity", "")));
                 cv.put("remark", safe(r.optString("remark", "")));
                 cv.put("updated_at", rUpd);
                 cv.put("deleted", r.optInt("deleted", 0));
@@ -901,7 +904,7 @@ public class CloudSync {
     private static void putExJson(JSONObject o, Cursor c) throws Exception {
         int ih = c.getColumnIndex("has_exchange");
         o.put("has_exchange", ih >= 0 ? c.getInt(ih) : 0);
-        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value", "exchange_ownership", "exchange_remark", "allotted_by_key", "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status"};
+        String[] ks = {"exchange_model", "exchange_year", "exchange_km", "exchange_value", "exchange_ownership", "exchange_remark", "allotted_by_key", "allotted_by_name", "allotted_at", "prev_owner_name", "sub_status", "current_activity"};
         for (int i = 0; i < ks.length; i++) {
             int ix = c.getColumnIndex(ks[i]);
             o.put(ks[i], ix >= 0 ? safe(c.getString(ix)) : "");
@@ -921,6 +924,7 @@ public class CloudSync {
         cv.put("allotted_at", safe(r.optString("allotted_at", "")));
         cv.put("prev_owner_name", safe(r.optString("prev_owner_name", "")));
         cv.put("sub_status", safe(r.optString("sub_status", "")));
+                cv.put("current_activity", safe(r.optString("current_activity", "")));
     }
 
     private static void fetchMeta(

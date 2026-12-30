@@ -34,14 +34,16 @@ public class RecordsExcelHelper {
 
     public static final String[] ENQ_HEADERS = {
             "Code", "Customer Name", "Phone", "Model", "City", "Source",
-            "Purchase", "Budget", "Status", "Follow-Up Date",
-            "Next Follow-Up", "Remark", "Test Drive", "F2F Meet",
+            "Purchase", "Budget", "Current Stage", "Current Status",
+            "Current Activity", "Follow-Up Date",
+            "Next Follow-Up", "Customer Remarks", "Test Drive",
             "Favorite", "Exchange", "Old Model", "Old Year", "KM",
             "Ownership", "Est. Value", "Exchange Remark", "Allotted By",
             "Allotted Date", "Prev Owner", "Created Date"
     };
     public static final String[] LOG_HEADERS = {
-            "Code", "Customer", "Model", "Log Date", "Status", "Remark"
+            "Code", "Customer", "Model", "Log Date", "Current Stage",
+            "Current Status", "Current Activity", "Customer Remarks"
     };
     public static final String[] CUST_HEADERS = {
             "Name", "Phone", "City", "Notes", "Favorite", "Created Date"
@@ -254,12 +256,12 @@ public class RecordsExcelHelper {
             guide.add(new String[]{"Enquiries",
                     "Required: Customer Name & Model. Leave Code blank "
                     + "for auto ID (ENQ-xxx)."});
-            guide.add(new String[]{"Status",
+            guide.add(new String[]{"Current Stage",
                     "Hot, Warm, Cold, Booked, Delivered, Lost"});
             guide.add(new String[]{"Dates",
                     "Use YYYY-MM-DD (e.g. 2026-12-28) or Excel date"});
             guide.add(new String[]{"Yes / No Columns",
-                    "Test Drive, F2F Meet, Favorite, Exchange"});
+                    "Test Drive, Favorite, Exchange"});
             guide.add(new String[]{"Ownership",
                     "1st Owner, 2nd Owner, 3rd Owner, 4th+ Owner, "
                     + "Company / Corporate"});
@@ -299,9 +301,9 @@ public class RecordsExcelHelper {
                 eRows.add(new String[]{
                         e.code, e.name, e.phone, e.model, e.city,
                         e.source, e.finance, e.budget, e.status,
+                        e.subStatus, e.currentActivity,
                         e.followUpDate, e.nextFollowUpDate, e.remark,
                         e.testDrive ? "Yes" : "No",
-                        e.homeMeet ? "Yes" : "No",
                         e.favorite ? "Yes" : "No",
                         e.hasExchange ? "Yes" : "No",
                         e.exchangeModel, e.exchangeYear, e.exchangeKm,
@@ -314,7 +316,7 @@ public class RecordsExcelHelper {
                     Enquiry.FollowUpLog l = logs.get(j);
                     lRows.add(new String[]{
                             e.code, e.name, e.model,
-                            l.logDate, l.status, l.remark
+                            l.logDate, l.status, l.subStatus, l.currentActivity, l.remark
                     });
                 }
             }
@@ -379,9 +381,9 @@ public class RecordsExcelHelper {
                         ow != null ? ow.email : "",
                         e.code, e.name, e.phone, e.model, e.city,
                         e.source, e.finance, e.budget, e.status,
+                        e.subStatus, e.currentActivity,
                         e.followUpDate, e.nextFollowUpDate, e.remark,
                         e.testDrive ? "Yes" : "No",
-                        e.homeMeet ? "Yes" : "No",
                         e.favorite ? "Yes" : "No",
                         e.hasExchange ? "Yes" : "No",
                         e.exchangeModel, e.exchangeYear, e.exchangeKm,
@@ -415,8 +417,9 @@ public class RecordsExcelHelper {
                             "Member Name", "Member Phone", "Member Email",
                             "Code", "Customer Name", "Customer Phone",
                             "Model", "City", "Source", "Purchase", "Budget",
-                            "Status", "Follow-Up Date", "Next Follow-Up",
-                            "Remark", "Test Drive", "F2F Meet", "Favorite",
+                            "Current Stage", "Current Status",
+                            "Current Activity", "Follow-Up Date", "Next Follow-Up",
+                            "Customer Remarks", "Test Drive", "Favorite",
                             "Exchange", "Old Model", "Old Year", "KM",
                             "Ownership", "Est. Value", "Exchange Remark",
                             "Allotted By", "Allotted Date", "Prev Owner",
@@ -447,14 +450,15 @@ public class RecordsExcelHelper {
                         te != null ? te.code : "",
                         te != null ? te.name : "",
                         te != null ? te.model : "",
-                        tl.logDate, tl.status, tl.remark
+                        tl.logDate, tl.status, tl.subStatus, tl.currentActivity, tl.remark
                 });
             }
             sheets.add(new XlsxExporter.SheetData("All Follow-Up Logs",
                     new String[]{
                             "Member Name", "Member Phone", "Code",
                             "Customer Name", "Model", "Log Date",
-                            "Status", "Remark"
+                            "Current Stage", "Current Status",
+                            "Current Activity", "Customer Remarks"
                     }, lRows));
             launchSave(act, "Flow-Team-" + EnquiryStore.todayIso() + ".xlsx",
                     XlsxExporter.build(sheets));
@@ -636,7 +640,7 @@ public class RecordsExcelHelper {
 
         for (int r = 1; r < rows.size(); r++) {
             String[] row = rows.get(r);
-            String rm = get(row, cm, "remark", "note");
+            String rm = get(row, cm, "customer remarks", "remark", "note");
             if (rm.isEmpty()) { cnt[1]++; continue; }
             String code = get(row, cm, "code", "enquiry id");
             String cu = get(row, cm, "customer", "customer name", "name");
@@ -648,7 +652,9 @@ public class RecordsExcelHelper {
             String ld = XlsxImporter.normalizeDate(
                     get(row, cm, "log date", "date"));
             if (ld.isEmpty()) ld = EnquiryStore.todayIso();
-            String st = get(row, cm, "status");
+            String st = get(row, cm, "current stage", "status");
+            String sub = get(row, cm, "current status", "sub status");
+            String ca = get(row, cm, "current activity", "activity");
             String key = eid + "|" + ld + "|"
                     + st.toLowerCase(Locale.US) + "|"
                     + rm.toLowerCase(Locale.US);
@@ -659,6 +665,8 @@ public class RecordsExcelHelper {
             cv.put("log_date", ld);
             cv.put("status", st.isEmpty() ? "Warm" : st);
             cv.put("remark", rm);
+            if (cols.contains("sub_status")) cv.put("sub_status", sub);
+            if (cols.contains("current_activity")) cv.put("current_activity", ca);
             if (cols.contains("sync_uid"))
                 cv.put("sync_uid", UUID.randomUUID().toString());
             if (cols.contains("owner_key"))
@@ -753,10 +761,12 @@ public class RecordsExcelHelper {
         String sr = get(row, cm, "source");
         String fi = get(row, cm, "purchase", "finance", "purchase type");
         String bg = get(row, cm, "budget");
-        String st = get(row, cm, "status");
+        String st = get(row, cm, "current stage", "status");
+        String sub = get(row, cm, "current status", "sub status");
+        String ca = get(row, cm, "current activity", "activity");
         String fu = XlsxImporter.normalizeDate(get(row, cm, "follow-up date"));
         String nx = XlsxImporter.normalizeDate(get(row, cm, "next follow-up"));
-        String rm = get(row, cm, "remark");
+        String rm = get(row, cm, "customer remarks", "remark");
         String ab = get(row, cm, "allotted by");
         String ad = XlsxImporter.normalizeDate(get(row, cm, "allotted date"));
         String po = get(row, cm, "prev owner");
@@ -766,6 +776,8 @@ public class RecordsExcelHelper {
         if (n || !fi.isEmpty()) e.finance = fi.isEmpty() ? "Finance" : fi;
         if (n || !bg.isEmpty()) e.budget = bg;
         if (n || !st.isEmpty()) e.status = st.isEmpty() ? "Warm" : st;
+        if (n || !sub.isEmpty()) e.subStatus = sub;
+        if (n || !ca.isEmpty()) e.currentActivity = ca;
         if (n || !fu.isEmpty()) e.followUpDate = fu;
         if (n || !nx.isEmpty()) e.nextFollowUpDate = nx;
         if (n || !rm.isEmpty()) e.remark = rm;
@@ -778,11 +790,10 @@ public class RecordsExcelHelper {
     private static void setBoolAndEx(
             Enquiry e, String[] row, Map<String, Integer> cm, boolean n) {
         Boolean td = parseBool(get(row, cm, "test drive"));
-        Boolean f2 = parseBool(get(row, cm, "f2f meet", "home / f2f meet"));
         Boolean fv = parseBool(get(row, cm, "favorite"));
         Boolean ex = parseBool(get(row, cm, "exchange"));
         if (td != null) e.testDrive = td; else if (n) e.testDrive = false;
-        if (f2 != null) e.homeMeet = f2; else if (n) e.homeMeet = false;
+        if (n) e.homeMeet = false;
         if (fv != null) e.favorite = fv; else if (n) e.favorite = false;
         if (ex != null) e.hasExchange = ex; else if (n) e.hasExchange = false;
         String xm = get(row, cm, "old model");
@@ -1240,7 +1251,7 @@ public class RecordsExcelHelper {
                         UiKit.dp(act, 1), UiKit.dp(act, 12)));
                 TextView meta = new TextView(act);
                 meta.setText(EnquiryStore.formatDate(e.followUpDate)
-                        + " \u2022 " + e.status + (e.subStatus.isEmpty() ? "" : " (" + e.subStatus + ")") + " \u2022 Latest");
+                        + " \u2022 " + EnquiryDialogs.fmtStageAct(e.status, e.subStatus, e.currentActivity) + " \u2022 Latest");
                 meta.setTextColor(p.accent);
                 meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
                 meta.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1287,7 +1298,7 @@ public class RecordsExcelHelper {
                 TextView meta = new TextView(act);
                 meta.setText(EnquiryStore.formatDateTime(
                         l.logDate, l.updatedAt)
-                        + " \u2022 " + l.status + (l.subStatus.isEmpty() ? "" : " (" + l.subStatus + ")") + tag);
+                        + " \u2022 " + EnquiryDialogs.fmtStageAct(l.status, l.subStatus, l.currentActivity) + tag);
                 meta.setTextColor(p.accent);
                 meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
                 meta.setTypeface(Typeface.DEFAULT_BOLD);

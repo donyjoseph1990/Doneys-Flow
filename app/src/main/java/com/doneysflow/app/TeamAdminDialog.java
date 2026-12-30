@@ -52,7 +52,7 @@ public class TeamAdminDialog {
     }
     private static final String[] ENQ_FILTERS = {
             "All", "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
-            "Hot", "F2F Yes", "F2F Pending", "TD Yes", "TD Pending",
+            "Hot", "TD Yes", "TD Pending",
             "Exchange", "Warm", "Cold", "Booked", "Delivered", "Lost"
     };
     private static final String[] CUST_FILTERS = {"All", "\u2764\uFE0F Favorite"};
@@ -834,7 +834,26 @@ public class TeamAdminDialog {
         dRow.addView(miniBox(act, p, "NEXT FOLLOW-UP",
                 EnquiryStore.formatDate(e.nextFollowUpDate)), rb);
         card.addView(dRow, dLp);
-        card.addView(miniBox(act, p, "REMARK",
+        if (!e.subStatus.isEmpty() || !e.currentActivity.isEmpty()) {
+            LinearLayout saRow = new LinearLayout(act);
+            saRow.setOrientation(LinearLayout.HORIZONTAL);
+            if (!e.subStatus.isEmpty() && !e.currentActivity.isEmpty()) {
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                slp.rightMargin = UiKit.dp(act, 4);
+                LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                alp.leftMargin = UiKit.dp(act, 4);
+                saRow.addView(miniBox(act, p, "CURRENT STATUS", e.subStatus), slp);
+                saRow.addView(miniBox(act, p, "CURRENT ACTIVITY", e.currentActivity), alp);
+            } else if (!e.subStatus.isEmpty()) {
+                saRow.addView(miniBox(act, p, "CURRENT STATUS", e.subStatus),
+                        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                saRow.addView(miniBox(act, p, "CURRENT ACTIVITY", e.currentActivity),
+                        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            card.addView(saRow, UiKit.fullWidthLp(act, 8));
+        }
+        card.addView(miniBox(act, p, "CUSTOMER REMARKS",
                 e.remark.isEmpty() ? "No remark yet." : e.remark),
                 UiKit.fullWidthLp(act, 8));
         if (e.hasExchange) {
@@ -844,15 +863,7 @@ public class TeamAdminDialog {
             card.addView(ExchangeHelper.buildInfoBox(act, p, exS),
                     UiKit.fullWidthLp(act, 8));
         }
-        LinearLayout yn = new LinearLayout(act);
-        yn.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams y1 = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        y1.rightMargin = UiKit.dp(act, 4);
-        LinearLayout.LayoutParams y2 = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        y2.leftMargin = UiKit.dp(act, 4);
-        yn.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", e.testDrive,
+        card.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", e.testDrive,
                 new EnquiryDialogs.BoolCallback() {
             @Override public void onChanged(boolean v) {
                 if (e.testDrive == v) return;
@@ -865,22 +876,7 @@ public class TeamAdminDialog {
                     }
                 });
             }
-        }), y1);
-        yn.addView(EnquiryDialogs.buildYnRow(act, p, "F2F Meet", e.homeMeet,
-                new EnquiryDialogs.BoolCallback() {
-            @Override public void onChanged(boolean v) {
-                if (e.homeMeet == v) return;
-                e.homeMeet = v;
-                TeamAdminSync.updateEnquiryAsync(e, false,
-                        new TeamAdminSync.OpCallback() {
-                    @Override public void onResult(boolean ok, String err) {
-                        toast(act, ok ? "Updated" : "Failed: " + err);
-                        if (ok) reload.run();
-                    }
-                });
-            }
-        }), y2);
-        card.addView(yn, UiKit.fullWidthLp(act, 10));
+        }), UiKit.fullWidthLp(act, 10));
         addEnqCardActions(act, p, st, myKey, myName, card, e, reload, onChanged);
     }
 
@@ -1042,7 +1038,7 @@ public class TeamAdminDialog {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         final Spinner spSt = styledSpinner(act, p,
                 EnquiryDialogs.STATUS_LIST, e.status);
-        final EditText etRm = UiKit.input(act, "Remark",
+        final EditText etRm = UiKit.input(act, "Customer remarks (Malayalam supported)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etRm.setSingleLine(false); etRm.setMinLines(2);
         etRm.setGravity(Gravity.TOP | Gravity.START);
@@ -1059,7 +1055,7 @@ public class TeamAdminDialog {
         final String[] fu = {e.followUpDate.isEmpty()
                 ? EnquiryStore.todayIso() : e.followUpDate};
         final String[] nx = {e.nextFollowUpDate};
-        final boolean[] td = {e.testDrive}, f2 = {e.homeMeet};
+        final boolean[] td = {e.testDrive};
         final boolean[] fav = {e.favorite};
         final TextView fuB = dateButton(act, p, EnquiryStore.formatDate(fu[0]));
         fuB.setOnClickListener(new View.OnClickListener() {
@@ -1079,8 +1075,15 @@ public class TeamAdminDialog {
         addField(act, form, "Phone *", etPh);
         addField(act, form, "Car Model *", etMd);
         addField(act, form, "Follow-up Date", fuB);
-        addField(act, form, "Status", spSt);
-        addField(act, form, "Remark", etRm);
+        addField(act, form, "Current Stage", spSt);
+        final String initSubEd = (e.subStatus == null || e.subStatus.trim().isEmpty())
+                ? "Select Status" : e.subStatus.trim();
+        final List<String> subOptsEd = EnquiryDialogs.buildOptionList(
+                EnquiryDialogs.SUB_STATUS_LIST, "Select Status", initSubEd);
+        final Spinner spSubEd = styledSpinner(act, p,
+                subOptsEd.toArray(new String[0]), initSubEd);
+        addField(act, form, "Current Status", spSubEd);
+        addField(act, form, "Customer Remarks", etRm);
         addField(act, form, "Next Follow-up Date", nxB);
         form.addView(quickDaysRow(act, p, nxB, nx));
         LinearLayout yn = new LinearLayout(act);
@@ -1088,7 +1091,14 @@ public class TeamAdminDialog {
         LinearLayout.LayoutParams yLp = UiKit.fullWidthLp(act, 6);
         yLp.topMargin = UiKit.dp(act, 12);
         form.addView(yn, yLp);
-        bindYnRows(act, p, yn, td, f2);
+        bindYnRows(act, p, yn, td);
+        final String initActEd = (e.currentActivity == null || e.currentActivity.trim().isEmpty())
+                ? "Select Activity" : e.currentActivity.trim();
+        final List<String> actOptsEd = EnquiryDialogs.buildOptionList(
+                EnquiryDialogs.ACTIVITY_LIST, "Select Activity", initActEd);
+        final Spinner spActEd = styledSpinner(act, p,
+                actOptsEd.toArray(new String[0]), initActEd);
+        addField(act, form, "Current Activity", spActEd);
         LinearLayout.LayoutParams fLp = UiKit.fullWidthLp(act, 6);
         fLp.topMargin = UiKit.dp(act, 8);
         form.addView(buildFavToggle(act, p, fav, "Favorite (Yes)"), fLp);
@@ -1132,7 +1142,9 @@ public class TeamAdminDialog {
                         e.finance = finOpts[
                                 spFin.getSelectedItemPosition()];
                         e.budget = etBg.getText().toString().trim();
-                        e.testDrive = td[0]; e.homeMeet = f2[0];
+                        e.subStatus = EnquiryDialogs.selSubStatus(spSubEd, subOptsEd);
+                        e.currentActivity = EnquiryDialogs.selActivity(spActEd, actOptsEd);
+                        e.testDrive = td[0];
                         e.favorite = fav[0]; e.hasExchange = exRef[0]; e.exchangeModel = exRef[0] ? exF[0].getText().toString().trim() : ""; e.exchangeYear = exRef[0] ? exF[1].getText().toString().trim() : ""; e.exchangeKm = exRef[0] ? exF[2].getText().toString().trim() : ""; e.exchangeValue = exRef[0] ? exF[3].getText().toString().trim() : ""; e.exchangeOwnership = exRef[0] ? exOwnRef[0] : ""; e.exchangeRemark = exRef[0] ? exF[4].getText().toString().trim() : "";
                         TeamAdminSync.updateEnquiryAsync(e, false,
                                 new TeamAdminSync.OpCallback() {
@@ -1170,7 +1182,7 @@ public class TeamAdminDialog {
         form.addView(hd, UiKit.fullWidthLp(act, 6));
         final String[] fu = {EnquiryStore.todayIso()};
         final String[] nx = {EnquiryStore.addDaysIso(EnquiryStore.todayIso(), 3)};
-        final boolean[] td = {e.testDrive}, f2 = {e.homeMeet};
+        final boolean[] td = {e.testDrive};
         final TextView fuB = dateButton(act, p, EnquiryStore.formatDate(fu[0]));
         fuB.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1179,7 +1191,7 @@ public class TeamAdminDialog {
         });
         final Spinner spSt = styledSpinner(act, p,
                 EnquiryDialogs.STATUS_LIST, e.status);
-        final EditText etRm = UiKit.input(act, "Updated remark *",
+        final EditText etRm = UiKit.input(act, "Customer remarks *",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etRm.setSingleLine(false); etRm.setMinLines(2);
         etRm.setGravity(Gravity.TOP | Gravity.START);
@@ -1190,14 +1202,28 @@ public class TeamAdminDialog {
             }
         });
         addField(act, form, "Follow-up Date", fuB);
-        addField(act, form, "Current Status", spSt);
+        addField(act, form, "Current Stage", spSt);
+        final String initSubLog = (e.subStatus == null || e.subStatus.trim().isEmpty())
+                ? "Select Status" : e.subStatus.trim();
+        final List<String> subOptsLog = EnquiryDialogs.buildOptionList(
+                EnquiryDialogs.SUB_STATUS_LIST, "Select Status", initSubLog);
+        final Spinner spSubLog = styledSpinner(act, p,
+                subOptsLog.toArray(new String[0]), initSubLog);
+        addField(act, form, "Current Status", spSubLog);
         LinearLayout yn = new LinearLayout(act);
         yn.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams yLp = UiKit.fullWidthLp(act, 6);
         yLp.topMargin = UiKit.dp(act, 10);
         form.addView(yn, yLp);
-        bindYnRows(act, p, yn, td, f2);
-        addField(act, form, "Remark *", etRm);
+        bindYnRows(act, p, yn, td);
+        final String initActLog = (e.currentActivity == null || e.currentActivity.trim().isEmpty())
+                ? "Select Activity" : e.currentActivity.trim();
+        final List<String> actOptsLog = EnquiryDialogs.buildOptionList(
+                EnquiryDialogs.ACTIVITY_LIST, "Select Activity", initActLog);
+        final Spinner spActLog = styledSpinner(act, p,
+                actOptsLog.toArray(new String[0]), initActLog);
+        addField(act, form, "Current Activity", spActLog);
+        addField(act, form, "Customer Remarks *", etRm);
         addField(act, form, "Next Follow-up Date", nxB);
         form.addView(quickDaysRow(act, p, nxB, nx));
         final LinearLayout hBox = new LinearLayout(act);
@@ -1224,8 +1250,10 @@ public class TeamAdminDialog {
                         }
                         String sLbl = EnquiryDialogs.STATUS_LIST[
                                 spSt.getSelectedItemPosition()];
-                        TeamAdminSync.logFollowUpAsync(e, fu[0], sLbl, rm,
-                                nx[0], td[0], f2[0],
+                        String subF = EnquiryDialogs.selSubStatus(spSubLog, subOptsLog);
+                        String actF = EnquiryDialogs.selActivity(spActLog, actOptsLog);
+                        TeamAdminSync.logFollowUpAsync(e, fu[0], sLbl, subF, actF, rm,
+                                nx[0], td[0], e.homeMeet,
                                 new TeamAdminSync.OpCallback() {
                             @Override public void onResult(
                                     boolean ok, String err) {
@@ -1264,8 +1292,8 @@ public class TeamAdminDialog {
                     row.setBackground(UiKit.roundedRect(p.inputBg, p.border,
                             UiKit.dp(act, 1), UiKit.dp(act, 10)));
                     TextView m = new TextView(act);
-                    m.setText(EnquiryStore.formatDate(l.logDate)
-                            + " \u2022 " + l.status);
+                    m.setText(EnquiryStore.formatDateTime(l.logDate, l.updatedAt)
+                            + " \u2022 " + EnquiryDialogs.fmtStageAct(l.status, l.subStatus, l.currentActivity));
                     m.setTextColor(p.accent);
                     m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
                     m.setTypeface(Typeface.create(
@@ -1449,7 +1477,7 @@ public class TeamAdminDialog {
         if ("Today".equals(f)) return "today".equals(dk);
         if ("Overdue".equals(f)) return "overdue".equals(dk);
         if ("TD Yes".equals(f)) return e.testDrive;
-        if ("F2F Yes".equals(f)) return e.homeMeet;
+        if ("TD Pending".equals(f)) return !e.testDrive && !"closed".equals(dk);
         return e.status.equalsIgnoreCase(f);
     }
 
@@ -1484,7 +1512,7 @@ public class TeamAdminDialog {
 
     private static void bindYnRows(
             final Activity act, final ThemeEngine.Palette p,
-            final LinearLayout box, final boolean[] td, final boolean[] f2) {
+            final LinearLayout box, final boolean[] td) {
         box.removeAllViews();
         box.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", td[0],
                 new EnquiryDialogs.BoolCallback() {
@@ -1492,18 +1520,7 @@ public class TeamAdminDialog {
                 if (td[0] == v) return; td[0] = v;
                 box.post(new Runnable() {
                     @Override public void run() {
-                        bindYnRows(act, p, box, td, f2);
-                    }
-                });
-            }
-        }), UiKit.fullWidthLp(act, 8));
-        box.addView(EnquiryDialogs.buildYnRow(act, p, "Home / F2F Meet", f2[0],
-                new EnquiryDialogs.BoolCallback() {
-            @Override public void onChanged(boolean v) {
-                if (f2[0] == v) return; f2[0] = v;
-                box.post(new Runnable() {
-                    @Override public void run() {
-                        bindYnRows(act, p, box, td, f2);
+                        bindYnRows(act, p, box, td);
                     }
                 });
             }
@@ -1874,7 +1891,7 @@ public class TeamAdminDialog {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         final Spinner spSt = styledSpinner(act, p,
                 EnquiryDialogs.STATUS_LIST, "Warm");
-        final EditText etRm = UiKit.input(act, "Initial Remark",
+        final EditText etRm = UiKit.input(act, "Customer remarks (optional)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         etRm.setSingleLine(false); etRm.setMinLines(2);
         etRm.setGravity(Gravity.TOP | Gravity.START);
@@ -1892,10 +1909,20 @@ public class TeamAdminDialog {
         addField(act, form, "Customer Name *", etNm);
         addField(act, form, "Phone *", etPh);
         addField(act, form, "Car Model *", etMd);
-        addField(act, form, "Status", spSt);
+        addField(act, form, "Current Stage", spSt);
+        final List<String> subOptsAl = EnquiryDialogs.buildOptionList(
+                EnquiryDialogs.SUB_STATUS_LIST, "Select Status", "Select Status");
+        final Spinner spSubAl = styledSpinner(act, p,
+                subOptsAl.toArray(new String[0]), "Select Status");
+        addField(act, form, "Current Status", spSubAl);
+        final List<String> actOptsAl = EnquiryDialogs.buildOptionList(
+                EnquiryDialogs.ACTIVITY_LIST, "Select Activity", "Select Activity");
+        final Spinner spActAl = styledSpinner(act, p,
+                actOptsAl.toArray(new String[0]), "Select Activity");
+        addField(act, form, "Current Activity", spActAl);
         addField(act, form, "Next Follow-up Date", nxB);
         form.addView(quickDaysRow(act, p, nxB, nx));
-        addField(act, form, "Remark", etRm);
+        addField(act, form, "Customer Remarks", etRm);
         final boolean[] exRef = {false};
         final EditText[] exF = new EditText[5];
         final String[] exOwnRef = {""};
@@ -1928,6 +1955,8 @@ public class TeamAdminDialog {
                         e.city = etCt.getText().toString().trim();
                         e.status = EnquiryDialogs.STATUS_LIST[
                                 spSt.getSelectedItemPosition()];
+                        e.subStatus = EnquiryDialogs.selSubStatus(spSubAl, subOptsAl);
+                        e.currentActivity = EnquiryDialogs.selActivity(spActAl, actOptsAl);
                         e.followUpDate = EnquiryStore.todayIso();
                         e.nextFollowUpDate = nx[0];
                         e.remark = etRm.getText().toString().trim();

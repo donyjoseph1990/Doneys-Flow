@@ -260,6 +260,8 @@ public class DbBackupHelper {
             int iDt = c.getColumnIndex("log_date");
             int iSt = c.getColumnIndex("status");
             int iRm = c.getColumnIndex("remark");
+            int iSub = c.getColumnIndex("sub_status");
+            int iCa = c.getColumnIndex("current_activity");
             int iUid = c.getColumnIndex("sync_uid");
             int iEuid = c.getColumnIndex("enquiry_uid");
             while (c.moveToNext()) {
@@ -272,6 +274,8 @@ public class DbBackupHelper {
                 if (iDt >= 0) cv.put("log_date", safe(c.getString(iDt)));
                 if (iSt >= 0) cv.put("status", safe(c.getString(iSt)));
                 if (iRm >= 0) cv.put("remark", safe(c.getString(iRm)));
+                if (dc.contains("sub_status") && iSub >= 0) cv.put("sub_status", safe(c.getString(iSub)));
+                if (dc.contains("current_activity") && iCa >= 0) cv.put("current_activity", safe(c.getString(iCa)));
                 if (dc.contains("sync_uid")) cv.put("sync_uid", uid);
                 if (dc.contains("enquiry_uid") && iEuid >= 0)
                     cv.put("enquiry_uid", safe(c.getString(iEuid)));

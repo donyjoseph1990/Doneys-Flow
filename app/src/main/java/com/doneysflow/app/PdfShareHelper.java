@@ -64,7 +64,7 @@ public class PdfShareHelper {
         e.finance = te.finance; e.budget = te.budget;
         e.followUpDate = te.followUpDate;
         e.nextFollowUpDate = te.nextFollowUpDate;
-        e.status = te.status; e.remark = te.remark;
+        e.status = te.status; e.subStatus = te.subStatus; e.currentActivity = te.currentActivity; e.remark = te.remark;
         e.testDrive = te.testDrive; e.homeMeet = te.homeMeet;
         e.favorite = te.favorite; e.hasExchange = te.hasExchange;
         e.exchangeModel = te.exchangeModel;
@@ -82,6 +82,7 @@ public class PdfShareHelper {
                     continue;
                 Enquiry.FollowUpLog l = new Enquiry.FollowUpLog();
                 l.logDate = tl.logDate; l.status = tl.status;
+                l.subStatus = tl.subStatus; l.currentActivity = tl.currentActivity;
                 l.remark = tl.remark;
                 logs.add(l);
             }
@@ -220,21 +221,24 @@ public class PdfShareHelper {
                     valOrDash(e.source) + "  •  " + valOrDash(e.finance));
             if (!safe(e.budget).isEmpty())
                 c = drawKv(doc, pg, st, c, "Budget", e.budget);
-            c = drawKv(doc, pg, st, c, "Status", e.status);
+            c = drawKv(doc, pg, st, c, "Current Stage", e.status);
+            if (!safe(e.subStatus).isEmpty())
+                c = drawKv(doc, pg, st, c, "Current Status", e.subStatus);
+            if (!safe(e.currentActivity).isEmpty())
+                c = drawKv(doc, pg, st, c, "Current Activity", e.currentActivity);
             c = drawKv(doc, pg, st, c, "Follow-Up Date",
                     EnquiryStore.formatDate(e.followUpDate));
             c = drawKv(doc, pg, st, c, "Next Follow-Up",
                     EnquiryStore.formatDate(e.nextFollowUpDate));
-            c = drawKv(doc, pg, st, c, "Test Drive / F2F",
-                    (e.testDrive ? "TD: Yes" : "TD: No")
-                    + "   •   " + (e.homeMeet ? "F2F: Yes" : "F2F: No"));
+            c = drawKv(doc, pg, st, c, "Test Drive",
+                    e.testDrive ? "Yes" : "No");
             if (!safe(e.allottedByName).isEmpty()) {
                 c = drawKv(doc, pg, st, c, "Allotted By", e.allottedByName
                         + (safe(e.allottedAt).isEmpty() ? "" : " (" + e.allottedAt + ")"));
             }
             if (!safe(e.prevOwnerName).isEmpty())
                 c = drawKv(doc, pg, st, c, "Previous Owner", e.prevOwnerName);
-            c = drawKv(doc, pg, st, c, "Current Remark",
+            c = drawKv(doc, pg, st, c, "Customer Remarks",
                     e.remark.isEmpty() ? "-" : e.remark);
 
             if (e.hasExchange) {
@@ -257,7 +261,7 @@ public class PdfShareHelper {
                 for (int i = 0; i < max; i++) {
                     Enquiry.FollowUpLog l = logs.get(i);
                     c = drawKv(doc, pg, st, c,
-                            EnquiryStore.formatDate(l.logDate) + " • " + l.status,
+                            EnquiryStore.formatDate(l.logDate) + " • " + EnquiryDialogs.fmtStageAct(l.status, l.subStatus, l.currentActivity),
                             valOrDash(l.remark));
                 }
             }
@@ -298,14 +302,13 @@ public class PdfShareHelper {
                 String line2 = e.model + "  •  " + e.phone
                         + "  •  Next: " + EnquiryStore.formatDate(e.nextFollowUpDate)
                         + (e.testDrive ? "  •  TD" : "")
-                        + (e.homeMeet ? "  •  F2F" : "")
                         + (e.hasExchange ? "  •  Exch" : "");
                 c = drawTextBlock(doc, pg, st, c, title, 10.5f,
                         Color.parseColor("#0F172A"), true, 2);
                 c = drawTextBlock(doc, pg, st, c, line2, 9.2f,
                         Color.parseColor("#334155"), false, 2);
                 if (!safe(e.remark).isEmpty()) {
-                    c = drawTextBlock(doc, pg, st, c, "Note: " + e.remark,
+                    c = drawTextBlock(doc, pg, st, c, "Remarks: " + e.remark,
                             8.8f, Color.parseColor("#64748B"), false, 2);
                 }
                 Paint div = new Paint();

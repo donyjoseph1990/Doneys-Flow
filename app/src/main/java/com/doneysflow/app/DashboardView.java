@@ -42,7 +42,6 @@ public class DashboardView {
         int total = all.size();
         int dueOverdue = 0;
         int tdYes = 0;
-        int f2fYes = 0;
         List<Enquiry> priority = new ArrayList<>();
         for (Enquiry e : all) {
             String dk = EnquiryStore.dueKind(e);
@@ -51,7 +50,6 @@ public class DashboardView {
                 priority.add(e);
             }
             if (e.testDrive) tdYes++;
-            if (e.homeMeet) f2fYes++;
         }
         EnquiryViews.sortByNextDate(priority);
 
@@ -167,10 +165,14 @@ public class DashboardView {
                 "Total Enquiries", String.valueOf(total), "All",
                 "Due / Overdue", String.valueOf(dueOverdue), "Due & Overdue",
                 listener), UiKit.fullWidthLp(act, 12));
-        body.addView(statRow(act,
-                "Test Drive (Yes)", String.valueOf(tdYes), "TD Yes",
-                "Home / F2F (Yes)", String.valueOf(f2fYes), "F2F Yes",
-                listener), UiKit.fullWidthLp(act, 16));
+        body.addView(statCard(act,
+                "Test Drive (Yes)", String.valueOf(tdYes),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        listener.onOpenEnquiries("TD Yes");
+                    }
+                }), UiKit.fullWidthLp(act, 16));
 
         HorizontalScrollView hs = new HorizontalScrollView(act);
         hs.setHorizontalScrollBarEnabled(false);
@@ -204,12 +206,6 @@ public class DashboardView {
             @Override
             public void onClick(View v) {
                 listener.onOpenEnquiries("TD Pending");
-            }
-        }), chipMargin(act));
-        pills.addView(EnquiryViews.outlinedChip(act, p, "F2F Pending", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                listener.onOpenEnquiries("F2F Pending");
             }
         }));
         hs.addView(pills);

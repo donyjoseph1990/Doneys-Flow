@@ -24,7 +24,7 @@ public class EnquiryViews {
     private static int lastChipScrollX = 0;
     public static final String[] FILTERS = {
             "All", "Due & Overdue", "Overdue", "Today", "\u2764\uFE0F Favorite",
-            "Hot", "F2F Yes", "F2F Pending", "TD Yes", "TD Pending",
+            "Hot", "TD Yes", "TD Pending",
             "Exchange", "Warm", "Cold", "Booked", "Delivered", "Lost"
     };
 
@@ -81,8 +81,6 @@ public class EnquiryViews {
         if ("Overdue".equals(filter)) return "overdue".equals(dk);
         if ("TD Yes".equals(filter)) return e.testDrive;
         if ("TD Pending".equals(filter)) return !e.testDrive && !"closed".equals(dk);
-        if ("F2F Yes".equals(filter)) return e.homeMeet;
-        if ("F2F Pending".equals(filter)) return !e.homeMeet && !"closed".equals(dk);
         return e.status.equalsIgnoreCase(filter);
     }
 
@@ -103,7 +101,7 @@ public class EnquiryViews {
         body.addView(tvHead);
 
         TextView tvSub = new TextView(act);
-        tvSub.setText("Follow-up dates, remarks, Test Drive & Home / F2F");
+        tvSub.setText("Follow-up dates, customer remarks & Test Drive");
         tvSub.setTextColor(p.subtext);
         tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         body.addView(tvSub, UiKit.fullWidthLp(act, 14));
@@ -405,7 +403,26 @@ public class EnquiryViews {
         dRow.addView(miniBox(act, p, "NEXT FOLLOW-UP", EnquiryStore.formatDate(e.nextFollowUpDate)), rBoxLp);
         card.addView(dRow, dRowLp);
 
-        card.addView(miniBox(act, p, "CURRENT STATUS / REMARK",
+        if (!e.subStatus.isEmpty() || !e.currentActivity.isEmpty()) {
+            LinearLayout saRow = new LinearLayout(act);
+            saRow.setOrientation(LinearLayout.HORIZONTAL);
+            if (!e.subStatus.isEmpty() && !e.currentActivity.isEmpty()) {
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                slp.rightMargin = UiKit.dp(act, 4);
+                LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                alp.leftMargin = UiKit.dp(act, 4);
+                saRow.addView(miniBox(act, p, "CURRENT STATUS", e.subStatus), slp);
+                saRow.addView(miniBox(act, p, "CURRENT ACTIVITY", e.currentActivity), alp);
+            } else if (!e.subStatus.isEmpty()) {
+                saRow.addView(miniBox(act, p, "CURRENT STATUS", e.subStatus),
+                        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                saRow.addView(miniBox(act, p, "CURRENT ACTIVITY", e.currentActivity),
+                        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            card.addView(saRow, UiKit.fullWidthLp(act, 8));
+        }
+        card.addView(miniBox(act, p, "CUSTOMER REMARKS",
                 e.remark.isEmpty() ? "No remark added yet." : e.remark), UiKit.fullWidthLp(act, 8));
         if (e.hasExchange) {
             String exS = ExchangeHelper.formatSummary(
@@ -415,14 +432,7 @@ public class EnquiryViews {
                     UiKit.fullWidthLp(act, 8));
         }
 
-        LinearLayout ynRow = new LinearLayout(act);
-        ynRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams y1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        y1.rightMargin = UiKit.dp(act, 4);
-        LinearLayout.LayoutParams y2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        y2.leftMargin = UiKit.dp(act, 4);
-
-        ynRow.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", e.testDrive, new EnquiryDialogs.BoolCallback() {
+        card.addView(EnquiryDialogs.buildYnRow(act, p, "Test Drive", e.testDrive, new EnquiryDialogs.BoolCallback() {
             @Override
             public void onChanged(boolean value) {
                 if (e.testDrive != value) {
@@ -430,17 +440,7 @@ public class EnquiryViews {
                     if (onChanged != null) onChanged.run();
                 }
             }
-        }), y1);
-        ynRow.addView(EnquiryDialogs.buildYnRow(act, p, "F2F Meet", e.homeMeet, new EnquiryDialogs.BoolCallback() {
-            @Override
-            public void onChanged(boolean value) {
-                if (e.homeMeet != value) {
-                    store.updateToggle(e.id, false, value);
-                    if (onChanged != null) onChanged.run();
-                }
-            }
-        }), y2);
-        card.addView(ynRow, UiKit.fullWidthLp(act, 10));
+        }), UiKit.fullWidthLp(act, 10));
 
         HorizontalScrollView actScroll = new HorizontalScrollView(act);
         actScroll.setHorizontalScrollBarEnabled(false);
