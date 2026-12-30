@@ -36,6 +36,7 @@ public class VehicleLookupHelper {
     public static boolean vehTabTeamMode = false;
     private static TeamAdminSync.TeamSnapshot cachedSnap = null;
     private static boolean loadingSnap = false;
+    private static String teamLoadErr = "";
     private static boolean p2Expanded = true;
     private static boolean teamP2Expanded = true;
 
@@ -469,7 +470,7 @@ public class VehicleLookupHelper {
             final Runnable onChanged) {
         final boolean isAdmin = db != null && TeamAdminSync.isAdmin(act, db);
         final List<LookupVehicle> localVehs = buildLocalVehicleList(catalog, store);
-        if (isAdmin && vehTabTeamMode && cachedSnap == null && !loadingSnap) {
+        if (isAdmin && vehTabTeamMode && cachedSnap == null && !loadingSnap && teamLoadErr.isEmpty()) {
             loadingSnap = true;
             TeamAdminSync.fetchTeamDataAsync(
                     TeamAdminSync.isSuperAdmin(act, db),
@@ -477,7 +478,13 @@ public class VehicleLookupHelper {
                         @Override
                         public void onResult(boolean ok, TeamAdminSync.TeamSnapshot snap, String err) {
                             loadingSnap = false;
-                            if (ok) cachedSnap = snap;
+                            if (ok) {
+                                cachedSnap = snap;
+                                teamLoadErr = "";
+                            } else {
+                                teamLoadErr = (err == null || err.trim().isEmpty())
+                                        ? "Could not load team enquiries." : err.trim();
+                            }
                             if (!isDead(act) && onChanged != null) onChanged.run();
                         }
                     });
@@ -506,12 +513,14 @@ public class VehicleLookupHelper {
                     @Override public void onClick(View v) {
                         vehTabSelectedLabel = "";
                         vehTabTeamMode = false;
+                        teamLoadErr = "";
                         if (onChanged != null) onChanged.run();
                     }
                 },
                 !isAdmin ? null : new Runnable() {
                     @Override public void run() {
                         vehTabTeamMode = !vehTabTeamMode;
+                        teamLoadErr = "";
                         if (vehTabTeamMode) cachedSnap = null;
                         if (onChanged != null) onChanged.run();
                     }
@@ -524,6 +533,24 @@ public class VehicleLookupHelper {
                 }), UiKit.fullWidthLp(act, 12));
 
         if (isAdmin && vehTabTeamMode) {
+            if (!teamLoadErr.isEmpty() && cachedSnap == null) {
+                LinearLayout errCard = simpleNotice(act, p, "Could not load team enquiries", teamLoadErr);
+                TextView btnRetry = smallPill(act, "Retry", p.accent,
+                        EnquiryViews.onAccentColor(p.accent), 0,
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                teamLoadErr = "";
+                                cachedSnap = null;
+                                if (onChanged != null) onChanged.run();
+                            }
+                        });
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = UiKit.dp(act, 8);
+                errCard.addView(btnRetry, rlp);
+                host.addView(errCard, UiKit.fullWidthLp(act, 10));
+                return;
+            }
             if (loadingSnap || cachedSnap == null) {
                 host.addView(simpleNotice(act, p, "Loading team enquiries...",
                         "Fetching team leads & member DPs from cloud."));
@@ -533,6 +560,7 @@ public class VehicleLookupHelper {
                     null, new Runnable() {
                         @Override public void run() {
                             cachedSnap = null;
+                            teamLoadErr = "";
                             if (onChanged != null) onChanged.run();
                         }
                     });

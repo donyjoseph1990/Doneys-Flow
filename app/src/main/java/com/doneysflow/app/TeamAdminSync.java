@@ -729,6 +729,10 @@ if (cb != null) cb.onResult(false, em); } });
             if (hidden.contains(snap.customers.get(i).ownerKey))
                 snap.customers.remove(i);
         }
+        for (int i = snap.vehicles.size() - 1; i >= 0; i--) {
+            if (hidden.contains(snap.vehicles.get(i).ownerKey))
+                snap.vehicles.remove(i);
+        }
         for (int i = snap.admins.size() - 1; i >= 0; i--) {
             if (snap.admins.get(i).isSuperAdmin) snap.admins.remove(i);
         }
