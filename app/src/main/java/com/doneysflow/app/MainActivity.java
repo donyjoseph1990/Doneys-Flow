@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AutoUpdateHelper.onHostResume(this);
         NewYear2027Celebration.onHostResume(this, nyName());
         verifySessionActive();
         AppConfigHelper.refreshAsync(this, db);
@@ -500,6 +501,7 @@ public class MainActivity extends Activity {
             db = null;
         }
         NewYear2027Celebration.onHostDestroy();
+        AutoUpdateHelper.onHostDestroy();
         super.onDestroy();
     }
 
@@ -609,6 +611,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         AutoBackupManager.captureSnapshotAndBackup(this, db, false);
         NewYear2027Celebration.onHostPause();
+        AutoUpdateHelper.onHostPause(this);
         super.onPause();
     }
 

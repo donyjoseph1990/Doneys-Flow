@@ -23,6 +23,8 @@
 
         <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+        <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -52,5 +54,6 @@
             android:exported="false"
             android:grantUriPermissions="true" />
             <receiver android:name=".NewYear2027Receiver" android:exported="false" />
+            <service android:name=".AutoUpdateJobService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>
