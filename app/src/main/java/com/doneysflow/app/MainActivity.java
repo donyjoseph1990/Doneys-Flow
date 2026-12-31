@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        NewYear2027Celebration.onHostResume(this, nyName());
         verifySessionActive();
         AppConfigHelper.refreshAsync(this, db);
         if (db != null && db.isLoggedIn()) {
@@ -455,6 +456,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
         if (intent != null && UpdateManager.ACTION_INSTALL_RESULT.equals(intent.getAction())) {
             int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -475,6 +477,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        if (NewYear2027Celebration.dismissIfShowing(this, nyName())) return;
         AutoBackupManager.captureSnapshotAndBackup(this, db, true);
         if (onProfileScreen) {
             showMainTab(activeTab, false, 0);
@@ -496,6 +499,7 @@ public class MainActivity extends Activity {
             db.close();
             db = null;
         }
+        NewYear2027Celebration.onHostDestroy();
         super.onDestroy();
     }
 
@@ -604,6 +608,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         AutoBackupManager.captureSnapshotAndBackup(this, db, false);
+        NewYear2027Celebration.onHostPause();
         super.onPause();
     }
 
@@ -646,4 +651,6 @@ public class MainActivity extends Activity {
             }
         });
     }
+
+    private String nyName() { return (db != null && db.isLoggedIn()) ? db.getSessionName() : "Team"; }
 }
