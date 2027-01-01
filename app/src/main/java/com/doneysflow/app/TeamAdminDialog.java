@@ -582,14 +582,17 @@ public class TeamAdminDialog {
                 String q = enqSearchSafe(st.enqSearchQuery);
                 List<TeamAdminSync.TeamEnquiry> shown =
                         new ArrayList<TeamAdminSync.TeamEnquiry>();
-                for (int i = 0; i < st.snap.enquiries.size(); i++) {
-                    TeamAdminSync.TeamEnquiry e = st.snap.enquiries.get(i);
+                java.util.List<TeamAdminSync.TeamEnquiry> teDedupSrc = new java.util.ArrayList<TeamAdminSync.TeamEnquiry>(st.snap.enquiries);
+        java.util.Collections.sort(teDedupSrc, new java.util.Comparator<TeamAdminSync.TeamEnquiry>() { @Override public int compare(TeamAdminSync.TeamEnquiry a, TeamAdminSync.TeamEnquiry b) { return Long.compare(b.updatedAt, a.updatedAt); } });
+        java.util.Set<String> seenTePh = new java.util.HashSet<String>();
+        for (int i = 0; i < teDedupSrc.size(); i++) {
+                    TeamAdminSync.TeamEnquiry e = teDedupSrc.get(i);
                     if (q.isEmpty()) {
                         if (!"ALL".equals(st.ownerFilter)
                                 && !st.ownerFilter.equals(e.ownerKey)) continue;
-                        if (matchesEnqFilter(e, st.enqFilter)) shown.add(e);
+                        if (matchesEnqFilter(e, st.enqFilter)) { String teNp = CatalogStore.normPhone(e.phone); if (teNp.length() < 9 || seenTePh.add(teNp)) shown.add(e); }
                     } else {
-                        if (matchesTeamEnqSearch(e, q)) shown.add(e);
+                        if (matchesTeamEnqSearch(e, q)) { String teNp = CatalogStore.normPhone(e.phone); if (teNp.length() < 9 || seenTePh.add(teNp)) shown.add(e); }
                     }
                 }
                 Collections.sort(shown, new Comparator<TeamAdminSync.TeamEnquiry>() {
