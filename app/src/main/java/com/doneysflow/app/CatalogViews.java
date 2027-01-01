@@ -51,6 +51,12 @@ public class CatalogViews {
     public static LinearLayout buildCustomersTab(final Activity act, final EnquiryStore store,
                                                  final CatalogStore catalog, final String activeFilter,
                                                  final FilterCb fcb, final Runnable onChanged) {
+        return buildCustomersTab(act, null, store, catalog, activeFilter, fcb, onChanged);
+    }
+
+    public static LinearLayout buildCustomersTab(final Activity act, final UserDb db, final EnquiryStore store,
+                                                 final CatalogStore catalog, final String activeFilter,
+                                                 final FilterCb fcb, final Runnable onChanged) {
         final ThemeEngine.Palette p = ThemeEngine.current(act);
         LinearLayout body = new LinearLayout(act);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -74,7 +80,7 @@ public class CatalogViews {
         actionRow.addView(EnquiryViews.filledChip(act, p, "+ Add Customer", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showCustomerDialog(act, catalog, null, onChanged);
+                SharedCustomerHelper.openAdd(act, db, catalog, onChanged);
             }
         }));
         body.addView(actionRow, UiKit.fullWidthLp(act, 12));
@@ -116,6 +122,18 @@ public class CatalogViews {
         tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         body.addView(tvCnt, UiKit.fullWidthLp(act, 10));
 
+        if (db != null && !"Favorite".equalsIgnoreCase(activeFilter)) {
+            LinearLayout shHost = new LinearLayout(act); shHost.setOrientation(LinearLayout.VERTICAL);
+            SharedCustomerHelper.NewEnqCb shCb = new SharedCustomerHelper.NewEnqCb() {
+                @Override public void onNewEnquiry(SharedCustomerHelper.SharedCust sc) {
+                    CatalogStore.Customer tmp = new CatalogStore.Customer();
+                    tmp.name = sc.name; tmp.phone = sc.phone; tmp.city = sc.city; tmp.notes = sc.notes;
+                    EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, tmp.name, tmp.phone, tmp.city, onChanged);
+                }
+            };
+            SharedCustomerHelper.renderSection(act, db, catalog, shHost, shCb, onChanged);
+            body.addView(shHost, UiKit.fullWidthLp(act, 10));
+        }
         if (shown.isEmpty()) {
             body.addView(emptyCard(act, p,
                     all.isEmpty() ? "No customers saved yet" : "No matches for \"" + activeFilter + "\"",
@@ -126,7 +144,7 @@ public class CatalogViews {
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            showCustomerDialog(act, catalog, null, onChanged);
+                            SharedCustomerHelper.openAdd(act, db, catalog, onChanged);
                         }
                     }));
         } else {

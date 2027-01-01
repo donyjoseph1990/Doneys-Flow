@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
                         },
                         refreshAndSync);
             } else if (tab == TAB_CUSTOMERS) {
-                inner = CatalogViews.buildCustomersTab(this, store, catalog, custFilter,
+                inner = CatalogViews.buildCustomersTab(this, db, store, catalog, custFilter,
                         new CatalogViews.FilterCb() {
                             @Override
                             public void onFilter(String f) {
