@@ -177,6 +177,13 @@ public class SharedCustomerHelper {
             String nm = etNm.getText().toString().trim(), ph = etPh.getText().toString().trim();
             if (nm.isEmpty() || ph.isEmpty()) { Toast.makeText(act, "Name and phone required", Toast.LENGTH_SHORT).show(); return; }
             String ct = etCt.getText().toString().trim(), nt = etNt.getText().toString().trim();
+            String np = normPhone(ph), exUid = ex == null ? "" : ex.syncUid;
+            SharedCust sDup = findByPhone(db, np, exUid);
+            if (sDup != null) { Toast.makeText(act, "Duplicate phone in Shared: " + sDup.name, Toast.LENGTH_LONG).show(); return; }
+            if (ex == null && catalog != null) {
+              CatalogStore.Customer cDup = catalog.findCustomerByPhone(np, -1L);
+              if (cDup != null) { Toast.makeText(act, "Duplicate phone in My Customers: " + cDup.name, Toast.LENGTH_LONG).show(); return; }
+            }
             int idx = Math.max(0, Math.min(sp.getSelectedItemPosition(), keys.size() - 1));
             String selK = keys.get(idx), selN = names.get(idx);
             if (PRIV_KEY.equals(selK) && catalog != null) {
@@ -413,7 +420,14 @@ public class SharedCustomerHelper {
     if (db == null || host == null) return new int[]{0, 0};
     String q = safe(rawQ); ThemeEngine.Palette p = ThemeEngine.current(act);
     boolean isAdmin = TeamAdminSync.isAdmin(act, db);
-    List<SharedCust> all = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    List<SharedCust> rawAll = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    List<SharedCust> all = new ArrayList<SharedCust>();
+    Set<String> seen = new HashSet<String>();
+    for (int i = 0; i < rawAll.size(); i++) {
+      SharedCust sc = rawAll.get(i); String np = normPhone(sc.phone);
+      if (np.length() >= 9 && !seen.add(np)) continue;
+      all.add(sc);
+    }
     if (allowFetch) fetchIfStale(act, db, false, onChanged);
     List<SharedCust> shown = new ArrayList<SharedCust>();
     for (int i = 0; i < all.size(); i++) if (matchesQuery(all.get(i), q)) shown.add(all.get(i));
@@ -433,5 +447,32 @@ public class SharedCustomerHelper {
       for (int i = 0; i < shown.size(); i++) host.addView(buildCard(act, db, catalog, p, shown.get(i), isAdmin, enqCb, onChanged), UiKit.fullWidthLp(act, 8));
     }
     return new int[]{shown.size(), all.size()};
+  }
+  public static String normPhone(String raw) {
+    String d = safe(raw).replaceAll("[^0-9]", "");
+    if (d.length() == 13 && d.startsWith("910")) d = d.substring(3);
+    while (d.length() > 10 && d.startsWith("0")) d = d.substring(1);
+    if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
+    return d;
+  }
+  public static Set<String> activePhoneSet(UserDb db) {
+    Set<String> out = new HashSet<String>();
+    List<SharedCust> list = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    for (int i = 0; i < list.size(); i++) {
+      String np = normPhone(list.get(i).phone);
+      if (np.length() >= 9) out.add(np);
+    }
+    return out;
+  }
+  public static SharedCust findByPhone(UserDb db, String rawPhone, String excludeUid) {
+    String np = normPhone(rawPhone); if (np.length() < 9 || db == null) return null;
+    String ex = safe(excludeUid);
+    List<SharedCust> list = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    for (int i = 0; i < list.size(); i++) {
+      SharedCust s = list.get(i);
+      if (!ex.isEmpty() && ex.equals(s.syncUid)) continue;
+      if (np.equals(normPhone(s.phone))) return s;
+    }
+    return null;
   }
 }

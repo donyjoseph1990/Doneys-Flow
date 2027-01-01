@@ -1618,9 +1618,22 @@ public class CatalogViews {
         LinearLayout shHost = new LinearLayout(act); shHost.setOrientation(LinearLayout.VERTICAL);
         boolean incSh = db != null && (!q.isEmpty() || !"Favorite".equalsIgnoreCase(activeFilter));
         int[] shCnt = incSh ? SharedCustomerHelper.renderSectionFiltered(act, db, catalog, shHost, shCb, onChanged, q, allowFetch) : new int[]{0, 0};
-        java.util.List<CatalogStore.Customer> shown = q.isEmpty() ? chipList : new java.util.ArrayList<CatalogStore.Customer>();
-        if (!q.isEmpty()) for (int i = 0; i < all.size(); i++) if (matchesCustSearch(all.get(i), q)) shown.add(all.get(i));
-        tvCount.setText((q.isEmpty() ? "Showing " : "Found ") + (shown.size() + shCnt[0]) + " of " + (all.size() + shCnt[1]) + " customers");
+        java.util.Set<String> hideSh = (incSh && db != null) ? SharedCustomerHelper.activePhoneSet(db) : new java.util.HashSet<String>();
+        java.util.Set<String> seenAll = new java.util.HashSet<String>(), seenSh = new java.util.HashSet<String>();
+        java.util.List<CatalogStore.Customer> uniqAll = new java.util.ArrayList<CatalogStore.Customer>();
+        for (int i = 0; i < all.size(); i++) {
+            CatalogStore.Customer x = all.get(i); String np = CatalogStore.normPhone(x.phone);
+            if (np.length() >= 9 && (hideSh.contains(np) || !seenAll.add(np))) continue;
+            uniqAll.add(x);
+        }
+        java.util.List<CatalogStore.Customer> src = q.isEmpty() ? chipList : uniqAll;
+        java.util.List<CatalogStore.Customer> shown = new java.util.ArrayList<CatalogStore.Customer>();
+        for (int i = 0; i < src.size(); i++) {
+            CatalogStore.Customer x = src.get(i); String np = CatalogStore.normPhone(x.phone);
+            if (np.length() >= 9 && (hideSh.contains(np) || !seenSh.add(np))) continue;
+            if (q.isEmpty() || matchesCustSearch(x, q)) shown.add(x);
+        }
+        tvCount.setText((q.isEmpty() ? "Showing " : "Found ") + (shown.size() + shCnt[0]) + " of " + (uniqAll.size() + shCnt[1]) + " customers");
         if (shHost.getChildCount() > 0) cardsBox.addView(shHost, UiKit.fullWidthLp(act, 10));
         if (shown.isEmpty()) {
             boolean showEmpty = (!q.isEmpty() && shCnt[0] == 0) || (q.isEmpty() && (shCnt[0] == 0 || "Favorite".equalsIgnoreCase(activeFilter)));

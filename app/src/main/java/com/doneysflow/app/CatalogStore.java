@@ -551,11 +551,11 @@ public class CatalogStore {
     }
 
     public void syncCustomerFromEnquiry(String name, String phone, String city) {
-        String cleanPhone = digitsOnly(phone);
+        String cleanPhone = normPhone(phone);
         if (safe(name).isEmpty() || cleanPhone.isEmpty()) return;
         List<Customer> all = getCustomers();
         for (Customer cu : all) {
-            if (digitsOnly(cu.phone).equals(cleanPhone)) {
+            if (normPhone(cu.phone).equals(cleanPhone)) {
                 return;
             }
         }
@@ -744,5 +744,24 @@ public class CatalogStore {
             }
         }
         return -1L;
+    }
+
+    public static String normPhone(String raw) {
+        String d = safe(raw).replaceAll("[^0-9]", "");
+        if (d.length() == 13 && d.startsWith("910")) d = d.substring(3);
+        while (d.length() > 10 && d.startsWith("0")) d = d.substring(1);
+        if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
+        return d;
+    }
+    public Customer findCustomerByPhone(String rawPhone, long excludeId) {
+        String np = normPhone(rawPhone);
+        if (np.length() < 9) return null;
+        List<Customer> all = getCustomers();
+        for (int i = 0; i < all.size(); i++) {
+            Customer cu = all.get(i);
+            if (excludeId > 0 && cu.id == excludeId) continue;
+            if (np.equals(normPhone(cu.phone))) return cu;
+        }
+        return null;
     }
 }

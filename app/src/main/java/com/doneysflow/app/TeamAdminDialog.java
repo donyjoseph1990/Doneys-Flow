@@ -720,7 +720,7 @@ public class TeamAdminDialog {
             LinearLayout top = new LinearLayout(act); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
             TextView tvOwner = new TextView(act);
-            tvOwner.setText("Member: " + ownerName(st.snap, cu.ownerKey)); tvOwner.setTextColor(p.accent);
+            tvOwner.setText(SharedCustomerHelper.SHARED_OWNER.equals(cu.ownerKey) ? "Team Shared" : "Member: " + ownerName(st.snap, cu.ownerKey)); tvOwner.setTextColor(p.accent);
             tvOwner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f); tvOwner.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             info.addView(tvOwner);
             TextView tvName = new TextView(act);
