@@ -383,6 +383,16 @@ public class CatalogViews {
                             Toast.makeText(act, "Enter Name & Phone Number", Toast.LENGTH_SHORT).show();
                             return;
                         }
+                        String npCheck = CatalogStore.normPhone(ph);
+                        if (npCheck.length() >= 9) {
+                            CatalogStore.Customer cDup = catalog.findCustomerByPhone(npCheck, (isEdit && existing != null) ? existing.id : -1L);
+                            if (cDup != null) { Toast.makeText(act, "Duplicate phone in My Customers: " + cDup.name, Toast.LENGTH_LONG).show(); return; }
+                            UserDb chkDb = new UserDb(act);
+                            try {
+                                SharedCustomerHelper.SharedCust sDup = SharedCustomerHelper.findByPhone(chkDb, npCheck, "");
+                                if (sDup != null) { Toast.makeText(act, "Duplicate phone in Shared Customers: " + sDup.name, Toast.LENGTH_LONG).show(); return; }
+                            } finally { chkDb.close(); }
+                        }
                         CatalogStore.Customer cu = isEdit ? existing : new CatalogStore.Customer();
                         cu.name = nm;
                         cu.phone = ph;

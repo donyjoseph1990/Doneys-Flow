@@ -703,11 +703,23 @@ public class TeamAdminDialog {
         content.addView(fRow, UiKit.fullWidthLp(act, 10));
 
         List<TeamAdminSync.TeamCustomer> shown = new ArrayList<TeamAdminSync.TeamCustomer>();
+        java.util.List<TeamAdminSync.TeamCustomer> cSrc = new java.util.ArrayList<TeamAdminSync.TeamCustomer>();
         for (int i = 0; i < st.snap.customers.size(); i++) {
             TeamAdminSync.TeamCustomer c = st.snap.customers.get(i);
             if (!"ALL".equals(st.ownerFilter) && !st.ownerFilter.equals(c.ownerKey)) continue;
             if ("\u2764\uFE0F Favorite".equals(st.custFilter) && !c.favorite) continue;
-            shown.add(c);
+            cSrc.add(c);
+        }
+        java.util.Collections.sort(cSrc, new java.util.Comparator<TeamAdminSync.TeamCustomer>() {
+            @Override public int compare(TeamAdminSync.TeamCustomer a, TeamAdminSync.TeamCustomer b) {
+                boolean as = SharedCustomerHelper.SHARED_OWNER.equals(a.ownerKey), bs = SharedCustomerHelper.SHARED_OWNER.equals(b.ownerKey);
+                return as != bs ? (as ? -1 : 1) : Long.compare(b.updatedAt, a.updatedAt);
+            }
+        });
+        java.util.Set<String> seenCuPh = new java.util.HashSet<String>();
+        for (int i = 0; i < cSrc.size(); i++) {
+            TeamAdminSync.TeamCustomer c = cSrc.get(i); String np = CatalogStore.normPhone(c.phone);
+            if (np.length() < 9 || seenCuPh.add(np)) shown.add(c);
         }
         if (shown.isEmpty()) { content.addView(infoCard(act, p, "No matching customers", "Change member or filter.")); return; }
         for (int i = 0; i < shown.size(); i++) {

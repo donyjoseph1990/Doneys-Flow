@@ -695,12 +695,13 @@ public class EnquiryViews {
             final Runnable onChanged) {
         String q = eSafe(rawQ);
         List<Enquiry> shown = new ArrayList<Enquiry>();
+        java.util.Set<String> seenEnqPh = new java.util.HashSet<String>();
         for (int i = 0; i < all.size(); i++) {
             Enquiry e = all.get(i);
             if (q.isEmpty()) {
                 if (matchesFilter(e, activeFilter)) shown.add(e);
             } else {
-                if (matchesEnqSearch(e, q)) shown.add(e);
+                if (matchesEnqSearch(e, q)) { String enp = CatalogStore.normPhone(e.phone); if (enp.length() < 9 || seenEnqPh.add(enp)) shown.add(e); }
             }
         }
         sortList(shown, activeSort);
