@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CatalogViews {
+    private static boolean custSearchOpen = false;
+    private static String custSearchQuery = "";
     private static boolean vehSearchOpen = false;
     private static String vehSearchMode = "All";
     private static String vehSearchQuery = "";
@@ -120,38 +122,66 @@ public class CatalogViews {
         tvCnt.setText("Showing " + shown.size() + " of " + all.size() + " customers");
         tvCnt.setTextColor(p.muted);
         tvCnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        body.addView(tvCnt, UiKit.fullWidthLp(act, 10));
+        /* count replaced by search bar */
 
-        if (db != null && !"Favorite".equalsIgnoreCase(activeFilter)) {
-            LinearLayout shHost = new LinearLayout(act); shHost.setOrientation(LinearLayout.VERTICAL);
-            SharedCustomerHelper.NewEnqCb shCb = new SharedCustomerHelper.NewEnqCb() {
-                @Override public void onNewEnquiry(SharedCustomerHelper.SharedCust sc) {
-                    CatalogStore.Customer tmp = new CatalogStore.Customer();
-                    tmp.name = sc.name; tmp.phone = sc.phone; tmp.city = sc.city; tmp.notes = sc.notes;
-                    EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, tmp.name, tmp.phone, tmp.city, onChanged);
-                }
-            };
-            SharedCustomerHelper.renderSection(act, db, catalog, shHost, shCb, onChanged);
-            body.addView(shHost, UiKit.fullWidthLp(act, 10));
-        }
-        if (shown.isEmpty()) {
-            body.addView(emptyCard(act, p,
-                    all.isEmpty() ? "No customers saved yet" : "No matches for \"" + activeFilter + "\"",
-                    all.isEmpty()
-                            ? "Add a customer here or create an enquiry — customers auto-sync into this directory."
-                            : "Tap All or add a new customer.",
-                    "+ Add Customer",
-                    new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            SharedCustomerHelper.openAdd(act, db, catalog, onChanged);
-                        }
-                    }));
-        } else {
-            for (CatalogStore.Customer cu : shown) {
-                body.addView(buildCustomerCard(act, store, catalog, cu, onChanged), UiKit.fullWidthLp(act, 12));
+                final ThemeEngine.Palette csPalette = ThemeEngine.current(act);
+        final java.util.List<CatalogStore.Customer> csAll = all;
+        final java.util.List<CatalogStore.Customer> csChip = shown;
+        final SharedCustomerHelper.NewEnqCb csShCb = new SharedCustomerHelper.NewEnqCb() {
+            @Override public void onNewEnquiry(SharedCustomerHelper.SharedCust sc) {
+                CatalogStore.Customer tmp = new CatalogStore.Customer();
+                tmp.name = sc.name; tmp.phone = sc.phone; tmp.city = sc.city; tmp.notes = sc.notes;
+                EnquiryDialogs.showEnquiryDialog(act, store, catalog, null, tmp.name, tmp.phone, tmp.city, onChanged);
             }
-        }
+        };
+        LinearLayout csCntRow = new LinearLayout(act);
+        csCntRow.setOrientation(LinearLayout.HORIZONTAL); csCntRow.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView csCountTv = new TextView(act);
+        csCountTv.setTextColor(csPalette.muted); csCountTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        csCntRow.addView(csCountTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView csSearchBtn = new TextView(act);
+        csSearchBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        csSearchBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        csSearchBtn.setPadding(UiKit.dp(act, 13), UiKit.dp(act, 6), UiKit.dp(act, 13), UiKit.dp(act, 6));
+        styleCustSearchBtn(act, csPalette, csSearchBtn, custSearchOpen);
+        csCntRow.addView(csSearchBtn, new LinearLayout.LayoutParams(-2, -2));
+        body.addView(csCntRow, UiKit.fullWidthLp(act, 10));
+        final LinearLayout csPanel = new LinearLayout(act);
+        csPanel.setOrientation(LinearLayout.HORIZONTAL); csPanel.setGravity(Gravity.CENTER_VERTICAL);
+        csPanel.setVisibility(custSearchOpen ? View.VISIBLE : View.GONE);
+        final android.widget.EditText csEt = UiKit.input(act, "Search phone, name or city...",
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        csEt.setSingleLine(true);
+        if (!custSearchQuery.isEmpty()) { csEt.setText(custSearchQuery); csEt.setSelection(custSearchQuery.length()); }
+        LinearLayout.LayoutParams csEtLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        csEtLp.rightMargin = UiKit.dp(act, 6); csPanel.addView(csEt, csEtLp);
+        TextView csClearBtn = new TextView(act); csClearBtn.setText("Clear"); csClearBtn.setTextColor(csPalette.subtext);
+        csClearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f); csClearBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        csClearBtn.setPadding(UiKit.dp(act, 12), UiKit.dp(act, 11), UiKit.dp(act, 12), UiKit.dp(act, 11));
+        csClearBtn.setBackground(UiKit.roundedRect(csPalette.card, csPalette.border, UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        csPanel.addView(csClearBtn, new LinearLayout.LayoutParams(-2, -2));
+        body.addView(csPanel, UiKit.fullWidthLp(act, 10));
+        final LinearLayout csCardsBox = new LinearLayout(act); csCardsBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(csCardsBox, UiKit.fullWidthLp(act, 0));
+        renderCustResults(act, csPalette, db, store, catalog, csAll, csChip, activeFilter, custSearchQuery, csCountTv, csCardsBox, csShCb, onChanged, true);
+        csEt.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                custSearchQuery = s == null ? "" : s.toString();
+                renderCustResults(act, csPalette, db, store, catalog, csAll, csChip, activeFilter, custSearchQuery, csCountTv, csCardsBox, csShCb, onChanged, false);
+            }
+        });
+        csClearBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { csEt.setText(""); } });
+        csSearchBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                custSearchOpen = !custSearchOpen; styleCustSearchBtn(act, csPalette, csSearchBtn, custSearchOpen);
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+                if (custSearchOpen) { csPanel.setVisibility(View.VISIBLE); csEt.requestFocus(); if (imm != null) imm.showSoftInput(csEt, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT); }
+                else { if (imm != null && v.getWindowToken() != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0); csPanel.setVisibility(View.GONE); custSearchQuery = ""; csEt.setText(""); }
+            }
+        });
+
         return body;
     }
 
@@ -1557,6 +1587,64 @@ public class CatalogViews {
             for (int i = 0; i < shown.size(); i++) {
                 cardsBox.addView(buildVehicleCard(act, catalog, shown.get(i), onChanged),
                         UiKit.fullWidthLp(act, 12));
+            }
+        }
+    }
+    private static String cSafe(String x) { return x == null ? "" : x.trim(); }
+    private static void styleCustSearchBtn(Activity act, ThemeEngine.Palette p, TextView btn, boolean open) {
+        btn.setText(open ? "\u2715 Search" : "Search");
+        btn.setTextColor(open ? EnquiryViews.onAccentColor(p.accent) : p.text);
+        btn.setBackground(UiKit.roundedRect(open ? p.accent : p.card, open ? 0 : p.border, open ? 0 : UiKit.dp(act, 1), UiKit.dp(act, 999)));
+    }
+    private static boolean matchesCustSearch(CatalogStore.Customer cu, String rawQ) {
+        String q = cSafe(rawQ); if (q.isEmpty()) return true;
+        String onlyPh = q.replaceAll("[+0-9\\s\\-()]", ""), qd = q.replaceAll("[^0-9]", "");
+        if (onlyPh.isEmpty() && !qd.isEmpty()) {
+            String pd = cSafe(cu.phone).replaceAll("[^0-9]", "");
+            if (pd.contains(qd)) return true;
+            String qc = qd; while (qc.length() > 10 && qc.startsWith("0")) qc = qc.substring(1);
+            if (qc.length() == 12 && qc.startsWith("91")) qc = qc.substring(2);
+            if (!qc.isEmpty() && pd.contains(qc)) return true;
+        }
+        String ql = q.toLowerCase(java.util.Locale.US);
+        return cSafe(cu.name).toLowerCase(java.util.Locale.US).contains(ql) || cSafe(cu.phone).toLowerCase(java.util.Locale.US).contains(ql)
+                || cSafe(cu.city).toLowerCase(java.util.Locale.US).contains(ql) || cSafe(cu.notes).toLowerCase(java.util.Locale.US).contains(ql);
+    }
+    private static void renderCustResults(final Activity act, final ThemeEngine.Palette p, final UserDb db, final EnquiryStore store,
+            final CatalogStore catalog, java.util.List<CatalogStore.Customer> all, java.util.List<CatalogStore.Customer> chipList,
+            String activeFilter, String rawQ, TextView tvCount, LinearLayout cardsBox, SharedCustomerHelper.NewEnqCb shCb,
+            final Runnable onChanged, boolean allowFetch) {
+        String q = cSafe(rawQ); cardsBox.removeAllViews();
+        LinearLayout shHost = new LinearLayout(act); shHost.setOrientation(LinearLayout.VERTICAL);
+        boolean incSh = db != null && (!q.isEmpty() || !"Favorite".equalsIgnoreCase(activeFilter));
+        int[] shCnt = incSh ? SharedCustomerHelper.renderSectionFiltered(act, db, catalog, shHost, shCb, onChanged, q, allowFetch) : new int[]{0, 0};
+        java.util.List<CatalogStore.Customer> shown = q.isEmpty() ? chipList : new java.util.ArrayList<CatalogStore.Customer>();
+        if (!q.isEmpty()) for (int i = 0; i < all.size(); i++) if (matchesCustSearch(all.get(i), q)) shown.add(all.get(i));
+        tvCount.setText((q.isEmpty() ? "Showing " : "Found ") + (shown.size() + shCnt[0]) + " of " + (all.size() + shCnt[1]) + " customers");
+        if (shHost.getChildCount() > 0) cardsBox.addView(shHost, UiKit.fullWidthLp(act, 10));
+        if (shown.isEmpty()) {
+            boolean showEmpty = (!q.isEmpty() && shCnt[0] == 0) || (q.isEmpty() && (shCnt[0] == 0 || "Favorite".equalsIgnoreCase(activeFilter)));
+            if (showEmpty) {
+                LinearLayout em = new LinearLayout(act); em.setOrientation(LinearLayout.VERTICAL);
+                em.setPadding(UiKit.dp(act, 18), UiKit.dp(act, 20), UiKit.dp(act, 18), UiKit.dp(act, 20));
+                em.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 16)));
+                TextView e1 = new TextView(act); e1.setTextColor(p.text); e1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); e1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                e1.setText(!q.isEmpty() ? "No matching customer" : "Favorite".equalsIgnoreCase(activeFilter) ? "No favorite customers" : "No customers yet");
+                em.addView(e1); TextView e2 = new TextView(act); e2.setTextColor(p.subtext); e2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                e2.setText(!q.isEmpty() ? "No customer found for \"" + q + "\". Check phone, name or tap Clear." : "Tap + Customer to add your first contact.");
+                LinearLayout.LayoutParams dLp = UiKit.fullWidthLp(act, 12); dLp.topMargin = UiKit.dp(act, 4); em.addView(e2, dLp);
+                if (q.isEmpty()) em.addView(EnquiryViews.filledChip(act, p, "+ Add Customer", new View.OnClickListener() { @Override public void onClick(View v) { SharedCustomerHelper.openAdd(act, db, catalog, onChanged); } }), new LinearLayout.LayoutParams(-2, -2));
+                cardsBox.addView(em, UiKit.fullWidthLp(act, 10));
+            }
+        } else {
+            if (shHost.getChildCount() > 0) {
+                TextView mh = new TextView(act); mh.setText("My Customers (" + shown.size() + ")");
+                mh.setTextColor(p.subtext); mh.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f); mh.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                cardsBox.addView(mh, UiKit.fullWidthLp(act, 6));
+            }
+            for (int i = 0; i < shown.size(); i++) {
+                final CatalogStore.Customer cu = shown.get(i);
+                cardsBox.addView(buildCustomerCard(act, store, catalog, cu, onChanged), UiKit.fullWidthLp(act, 10));
             }
         }
     }

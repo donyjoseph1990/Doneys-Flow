@@ -386,4 +386,52 @@ public class SharedCustomerHelper {
   private static boolean dead(Activity a) { return a == null || a.isFinishing() || a.isDestroyed(); }
   private static String safe(String s) { return s == null ? "" : s.trim(); }
   private static String safeOr(String s, String d) { String t = safe(s); return t.isEmpty() ? d : t; }
+  public static boolean matchesQuery(SharedCust sc, String rawQ) {
+    String q = safe(rawQ);
+    if (q.isEmpty()) return true;
+    String onlyPh = q.replaceAll("[+0-9\\s\\-()]", "");
+    String qd = q.replaceAll("[^0-9]", "");
+    if (onlyPh.isEmpty() && !qd.isEmpty()) {
+      String pd = safe(sc.phone).replaceAll("[^0-9]", "");
+      if (pd.contains(qd)) return true;
+      String qc = qd;
+      while (qc.length() > 10 && qc.startsWith("0")) qc = qc.substring(1);
+      if (qc.length() == 12 && qc.startsWith("91")) qc = qc.substring(2);
+      if (!qc.isEmpty() && pd.contains(qc)) return true;
+    }
+    String ql = q.toLowerCase(Locale.US);
+    return safe(sc.name).toLowerCase(Locale.US).contains(ql)
+        || safe(sc.phone).toLowerCase(Locale.US).contains(ql)
+        || safe(sc.city).toLowerCase(Locale.US).contains(ql)
+        || safe(sc.notes).toLowerCase(Locale.US).contains(ql)
+        || safe(sc.allottedToName).toLowerCase(Locale.US).contains(ql)
+        || safe(sc.createdByName).toLowerCase(Locale.US).contains(ql);
+  }
+  public static int[] renderSectionFiltered(final Activity act, final UserDb db,
+      final CatalogStore catalog, LinearLayout host, NewEnqCb enqCb,
+      final Runnable onChanged, String rawQ, boolean allowFetch) {
+    if (db == null || host == null) return new int[]{0, 0};
+    String q = safe(rawQ); ThemeEngine.Palette p = ThemeEngine.current(act);
+    boolean isAdmin = TeamAdminSync.isAdmin(act, db);
+    List<SharedCust> all = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    if (allowFetch) fetchIfStale(act, db, false, onChanged);
+    List<SharedCust> shown = new ArrayList<SharedCust>();
+    for (int i = 0; i < all.size(); i++) if (matchesQuery(all.get(i), q)) shown.add(all.get(i));
+    if (!q.isEmpty() && shown.isEmpty()) return new int[]{0, all.size()};
+    LinearLayout hdr = new LinearLayout(act); hdr.setOrientation(LinearLayout.HORIZONTAL); hdr.setGravity(Gravity.CENTER_VERTICAL);
+    TextView t = new TextView(act); t.setText("Team Shared Customers (" + (q.isEmpty() ? all.size() : shown.size()) + ")");
+    t.setTextColor(p.accent); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    hdr.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+    hdr.addView(pill(act, "\u21BB Refresh", p.inputBg, p.accent, p.border, new View.OnClickListener() {
+      @Override public void onClick(View v) { fetchIfStale(act, db, true, onChanged); }
+    }));
+    host.addView(hdr, UiKit.fullWidthLp(act, 8));
+    if (shown.isEmpty()) {
+      TextView em = new TextView(act); em.setText("No shared customers yet.");
+      em.setTextColor(p.muted); em.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); host.addView(em, UiKit.fullWidthLp(act, 8));
+    } else {
+      for (int i = 0; i < shown.size(); i++) host.addView(buildCard(act, db, catalog, p, shown.get(i), isAdmin, enqCb, onChanged), UiKit.fullWidthLp(act, 8));
+    }
+    return new int[]{shown.size(), all.size()};
+  }
 }
