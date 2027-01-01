@@ -747,7 +747,7 @@ public class CatalogStore {
     }
 
     public static String normPhone(String raw) {
-        String d = safe(raw).replaceAll("[^0-9]", "");
+        String d = (raw == null ? "" : raw.trim()).replaceAll("[^0-9]", "");
         if (d.length() == 13 && d.startsWith("910")) d = d.substring(3);
         while (d.length() > 10 && d.startsWith("0")) d = d.substring(1);
         if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
