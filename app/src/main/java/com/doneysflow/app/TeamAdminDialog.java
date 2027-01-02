@@ -63,6 +63,8 @@ public class TeamAdminDialog {
         boolean loading = false;
         boolean enqSearchOpen = false;
         String enqSearchQuery = "";
+        boolean custSearchOpen = false;
+        String custSearchQuery = "";
         boolean viewerIsSuper = false;
         UserDb dbRef = null;
         int enqChipScrollX = 0;
@@ -703,93 +705,97 @@ public class TeamAdminDialog {
             cLp.rightMargin = UiKit.dp(act, 6);
             fRow.addView(chip, cLp);
         }
+        fRow.setGravity(Gravity.CENTER_VERTICAL);
+        fRow.addView(new View(act), new LinearLayout.LayoutParams(0, 1, 1f));
+        final TextView btnSearch = new TextView(act);
+        btnSearch.setGravity(Gravity.CENTER);
+        btnSearch.setSingleLine(true);
+        btnSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        btnSearch.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btnSearch.setPadding(UiKit.dp(act, 13), UiKit.dp(act, 7),
+                UiKit.dp(act, 13), UiKit.dp(act, 7));
+        styleTeamSearchBtn(act, p, btnSearch, st.custSearchOpen);
+        fRow.addView(btnSearch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(fRow, UiKit.fullWidthLp(act, 10));
 
-        List<TeamAdminSync.TeamCustomer> shown = new ArrayList<TeamAdminSync.TeamCustomer>();
-        java.util.List<TeamAdminSync.TeamCustomer> cSrc = new java.util.ArrayList<TeamAdminSync.TeamCustomer>();
-        for (int i = 0; i < st.snap.customers.size(); i++) {
-            TeamAdminSync.TeamCustomer c = st.snap.customers.get(i);
-            if (!"ALL".equals(st.ownerFilter) && !st.ownerFilter.equals(c.ownerKey)) continue;
-            if ("\u2764\uFE0F Favorite".equals(st.custFilter) && !c.favorite) continue;
-            cSrc.add(c);
-        }
-        java.util.Collections.sort(cSrc, new java.util.Comparator<TeamAdminSync.TeamCustomer>() {
-            @Override public int compare(TeamAdminSync.TeamCustomer a, TeamAdminSync.TeamCustomer b) {
-                boolean as = SharedCustomerHelper.SHARED_OWNER.equals(a.ownerKey), bs = SharedCustomerHelper.SHARED_OWNER.equals(b.ownerKey);
-                return as != bs ? (as ? -1 : 1) : Long.compare(b.updatedAt, a.updatedAt);
+        final LinearLayout searchPanel = new LinearLayout(act);
+        searchPanel.setOrientation(LinearLayout.HORIZONTAL);
+        searchPanel.setGravity(Gravity.CENTER_VERTICAL);
+        searchPanel.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 6),
+                UiKit.dp(act, 8), UiKit.dp(act, 6));
+        searchPanel.setBackground(UiKit.roundedRect(p.card, p.accent,
+                UiKit.dp(act, 1), UiKit.dp(act, 12)));
+        searchPanel.setVisibility(st.custSearchOpen ? View.VISIBLE : View.GONE);
+        final EditText etSearch = UiKit.input(act,
+                "Search name, phone, city, remark...",
+                InputType.TYPE_CLASS_TEXT);
+        etSearch.setSingleLine(true);
+        etSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        etSearch.setText(st.custSearchQuery == null ? "" : st.custSearchQuery);
+        etSearch.setSelection(etSearch.getText().length());
+        LinearLayout.LayoutParams esLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        esLp.rightMargin = UiKit.dp(act, 6);
+        searchPanel.addView(etSearch, esLp);
+        searchPanel.addView(EnquiryViews.outlinedChip(act, p, "Clear",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { etSearch.setText(""); }
+                }));
+        content.addView(searchPanel, UiKit.fullWidthLp(act, 8));
+        final TextView tvCount = new TextView(act);
+        tvCount.setTextColor(p.muted);
+        tvCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        content.addView(tvCount, UiKit.fullWidthLp(act, 8));
+        final LinearLayout cardsBox = new LinearLayout(act);
+        cardsBox.setOrientation(LinearLayout.VERTICAL);
+        content.addView(cardsBox, UiKit.fullWidthLp(act, 0));
+
+        etSearch.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int id, android.view.KeyEvent ev) {
+                if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                    hideTeamKb(act, etSearch);
+                    return true;
+                }
+                return false;
             }
         });
-        java.util.Set<String> seenCuPh = new java.util.HashSet<String>();
-        for (int i = 0; i < cSrc.size(); i++) {
-            TeamAdminSync.TeamCustomer c = cSrc.get(i); String np = CatalogStore.normPhone(c.phone);
-            if (np.length() < 9 || seenCuPh.add(np)) shown.add(c);
-        }
-        if (shown.isEmpty()) { content.addView(infoCard(act, p, "No matching customers", "Change member or filter.")); return; }
-        for (int i = 0; i < shown.size(); i++) {
-            final TeamAdminSync.TeamCustomer cu = shown.get(i);
-            LinearLayout card = new LinearLayout(act);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
-            card.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 14)));
-
-            LinearLayout top = new LinearLayout(act); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
-            TextView tvOwner = new TextView(act);
-            tvOwner.setText(SharedCustomerHelper.SHARED_OWNER.equals(cu.ownerKey) ? "Team Shared" : "Member: " + ownerName(st.snap, cu.ownerKey)); tvOwner.setTextColor(p.accent);
-            tvOwner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f); tvOwner.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            info.addView(tvOwner);
-            TextView tvName = new TextView(act);
-            tvName.setText(cu.name); tvName.setTextColor(p.text); tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-            tvName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            info.addView(tvName);
-            TextView tvSub = new TextView(act);
-            tvSub.setText(cu.phone + (cu.city.isEmpty() ? "" : " \u2022 " + cu.city));
-            tvSub.setTextColor(p.subtext); tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            info.addView(tvSub);
-            top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView favBtn = new TextView(act);
-            favBtn.setText(cu.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D"); favBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-            favBtn.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 2), UiKit.dp(act, 4), UiKit.dp(act, 2));
-            favBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    cu.favorite = !cu.favorite;
-                    TeamAdminSync.updateCustomerAsync(cu, false, new TeamAdminSync.OpCallback() {
-                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Updated" : "Failed: " + err); if (ok) { reload.run(); if (onChanged != null) onChanged.run(); } }
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                st.custSearchQuery = s == null ? "" : s.toString();
+                renderCustCardsList(act, p, st, cardsBox, tvCount, render, reload, onChanged);
+            }
+        });
+        btnSearch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                st.custSearchOpen = !st.custSearchOpen;
+                styleTeamSearchBtn(act, p, btnSearch, st.custSearchOpen);
+                searchPanel.setVisibility(st.custSearchOpen ? View.VISIBLE : View.GONE);
+                if (st.custSearchOpen) {
+                    etSearch.requestFocus();
+                    etSearch.post(new Runnable() {
+                        @Override public void run() {
+                            android.view.inputmethod.InputMethodManager imm =
+                                    (android.view.inputmethod.InputMethodManager) act.getSystemService(
+                                            android.content.Context.INPUT_METHOD_SERVICE);
+                            if (imm != null) imm.showSoftInput(etSearch,
+                                    android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                        }
                     });
+                } else {
+                    st.custSearchQuery = "";
+                    etSearch.setText("");
+                    hideTeamKb(act, etSearch);
                 }
-            });
-            top.addView(favBtn); card.addView(top);
-
-            if (!cu.notes.isEmpty()) {
-                TextView tvNotes = new TextView(act);
-                tvNotes.setText(cu.notes); tvNotes.setTextColor(p.text); tvNotes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                LinearLayout.LayoutParams nLp = UiKit.fullWidthLp(act, 8); nLp.topMargin = UiKit.dp(act, 6);
-                card.addView(tvNotes, nLp);
-            } else { card.addView(new View(act), new LinearLayout.LayoutParams(1, UiKit.dp(act, 8))); }
-
-            LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
-            acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
-            acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.openWhatsApp(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
-            acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { showEditCustomerDialog(act, p, cu, reload, onChanged); } }), actMargin(act));
-            int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
-            acts.addView(actionBtn(act, "Delete", errBg, p.err, 0, new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p)).setTitle("Delete Customer?")
-                            .setMessage("Remove " + cu.name + " from team cloud?").setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
-                                @Override public void onClick(DialogInterface d, int w) {
-                                    TeamAdminSync.updateCustomerAsync(cu, true, new TeamAdminSync.OpCallback() {
-                                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Deleted" : "Failed: " + err); if (ok) { reload.run(); if (onChanged != null) onChanged.run(); } }
-                                    });
-                                }
-                            }).show();
-                }
-            }));
-            card.addView(acts);
-            content.addView(card, UiKit.fullWidthLp(act, 10));
-        }
+                renderCustCardsList(act, p, st, cardsBox, tvCount, render, reload, onChanged);
+            }
+        });
+        renderCustCardsList(act, p, st, cardsBox, tvCount, render, reload, onChanged);
     }
+
 
     private static LinearLayout buildEnquiryCard(
             final Activity act, final ThemeEngine.Palette p,
@@ -2227,5 +2233,154 @@ public class TeamAdminDialog {
         return enqSearchSafe(e.name).toLowerCase(Locale.US).contains(ql)
                 || enqSearchSafe(e.code).toLowerCase(Locale.US).contains(ql)
                 || (!qD.isEmpty() && pD.contains(qD));
+    }
+
+    private static String tcSafe(String s) { return s == null ? "" : s.trim(); }
+    private static void hideTeamKb(Activity act, View v) {
+        if (act == null || v == null) return;
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) act.getSystemService(
+                        android.content.Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+    private static boolean matchesTeamCust(
+            TeamAdminSync.TeamSnapshot snap, TeamAdminSync.TeamCustomer c, String rawQ) {
+        String q = tcSafe(rawQ);
+        if (q.isEmpty()) return true;
+        String onlyPh = q.replaceAll("[+0-9\\s\\-()]", "");
+        String qd = q.replaceAll("[^0-9]", "");
+        if (onlyPh.isEmpty() && !qd.isEmpty()) {
+            String pd = tcSafe(c.phone).replaceAll("[^0-9]", "");
+            if (pd.contains(qd)) return true;
+            String qc = qd;
+            if (qc.length() == 13 && qc.startsWith("910")) qc = qc.substring(3);
+            while (qc.length() > 10 && qc.startsWith("0")) qc = qc.substring(1);
+            if (qc.length() == 12 && qc.startsWith("91")) qc = qc.substring(2);
+            if (!qc.isEmpty() && pd.contains(qc)) return true;
+        }
+        String ow = SharedCustomerHelper.SHARED_OWNER.equals(c.ownerKey)
+                ? "Team Shared" : ownerName(snap, c.ownerKey);
+        String ql = q.toLowerCase(java.util.Locale.US);
+        return tcSafe(c.name).toLowerCase(java.util.Locale.US).contains(ql)
+                || tcSafe(c.phone).toLowerCase(java.util.Locale.US).contains(ql)
+                || tcSafe(c.city).toLowerCase(java.util.Locale.US).contains(ql)
+                || tcSafe(c.notes).toLowerCase(java.util.Locale.US).contains(ql)
+                || tcSafe(ow).toLowerCase(java.util.Locale.US).contains(ql);
+    }
+    private static void renderCustCardsList(
+            final Activity act, final ThemeEngine.Palette p, final State st,
+            final LinearLayout cardsBox, final TextView tvCount,
+            final Runnable render, final Runnable reload, final Runnable onChanged) {
+        String q = tcSafe(st.custSearchQuery);
+        cardsBox.removeAllViews();
+        java.util.List<TeamAdminSync.TeamCustomer> src =
+                new java.util.ArrayList<TeamAdminSync.TeamCustomer>(st.snap.customers);
+        java.util.Collections.sort(src,
+                new java.util.Comparator<TeamAdminSync.TeamCustomer>() {
+            @Override public int compare(
+                    TeamAdminSync.TeamCustomer a, TeamAdminSync.TeamCustomer b) {
+                int cmp = Long.compare(b.updatedAt, a.updatedAt);
+                if (cmp != 0) return cmp;
+                boolean aSh = SharedCustomerHelper.SHARED_OWNER.equals(a.ownerKey);
+                boolean bSh = SharedCustomerHelper.SHARED_OWNER.equals(b.ownerKey);
+                return (aSh == bSh) ? 0 : (aSh ? -1 : 1);
+            }
+        });
+        java.util.Set<String> seenAll = new java.util.HashSet<String>();
+        java.util.List<TeamAdminSync.TeamCustomer> uniqAll =
+                new java.util.ArrayList<TeamAdminSync.TeamCustomer>();
+        for (int i = 0; i < src.size(); i++) {
+            TeamAdminSync.TeamCustomer c = src.get(i);
+            String np = CatalogStore.normPhone(c.phone);
+            if (np.length() >= 9 && !seenAll.add(np)) continue;
+            uniqAll.add(c);
+        }
+        java.util.List<TeamAdminSync.TeamCustomer> shown =
+                new java.util.ArrayList<TeamAdminSync.TeamCustomer>();
+        for (int i = 0; i < uniqAll.size(); i++) {
+            TeamAdminSync.TeamCustomer c = uniqAll.get(i);
+            if (!q.isEmpty()) {
+                if (matchesTeamCust(st.snap, c, q)) shown.add(c);
+            } else {
+                if (!"ALL".equals(st.ownerFilter)
+                        && !st.ownerFilter.equals(c.ownerKey)) continue;
+                if ("\u2764\uFE0F Favorite".equals(st.custFilter)
+                        && !c.favorite) continue;
+                shown.add(c);
+            }
+        }
+        tvCount.setText(q.isEmpty()
+                ? ("Showing " + shown.size() + " customers")
+                : ("Found " + shown.size() + " of " + uniqAll.size() + " customers (all team)"));
+        if (shown.isEmpty()) {
+            cardsBox.addView(infoCard(act, p, "No matching customers",
+                    q.isEmpty() ? "Change member or filter."
+                            : "No customer found for \"" + q + "\". Check phone, name, city or remark."));
+            return;
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            final TeamAdminSync.TeamCustomer cu = shown.get(i);
+            LinearLayout card = new LinearLayout(act);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 12), UiKit.dp(act, 14), UiKit.dp(act, 12));
+            card.setBackground(UiKit.roundedRect(p.card, p.border, UiKit.dp(act, 1), UiKit.dp(act, 14)));
+
+            LinearLayout top = new LinearLayout(act); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout info = new LinearLayout(act); info.setOrientation(LinearLayout.VERTICAL);
+            TextView tvOwner = new TextView(act);
+            tvOwner.setText(SharedCustomerHelper.SHARED_OWNER.equals(cu.ownerKey) ? "Team Shared" : "Member: " + ownerName(st.snap, cu.ownerKey)); tvOwner.setTextColor(p.accent);
+            tvOwner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f); tvOwner.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            info.addView(tvOwner);
+            TextView tvName = new TextView(act);
+            tvName.setText(cu.name); tvName.setTextColor(p.text); tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            tvName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            info.addView(tvName);
+            TextView tvSub = new TextView(act);
+            tvSub.setText(cu.phone + (cu.city.isEmpty() ? "" : " \u2022 " + cu.city));
+            tvSub.setTextColor(p.subtext); tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            info.addView(tvSub);
+            top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView favBtn = new TextView(act);
+            favBtn.setText(cu.favorite ? "\u2764\uFE0F" : "\uD83E\uDD0D"); favBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+            favBtn.setPadding(UiKit.dp(act, 8), UiKit.dp(act, 2), UiKit.dp(act, 4), UiKit.dp(act, 2));
+            favBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    cu.favorite = !cu.favorite;
+                    TeamAdminSync.updateCustomerAsync(cu, false, new TeamAdminSync.OpCallback() {
+                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Updated" : "Failed: " + err); if (ok) { reload.run(); if (onChanged != null) onChanged.run(); } }
+                    });
+                }
+            });
+            top.addView(favBtn); card.addView(top);
+
+            if (!cu.notes.isEmpty()) {
+                TextView tvNotes = new TextView(act);
+                tvNotes.setText(cu.notes); tvNotes.setTextColor(p.text); tvNotes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                LinearLayout.LayoutParams nLp = UiKit.fullWidthLp(act, 8); nLp.topMargin = UiKit.dp(act, 6);
+                card.addView(tvNotes, nLp);
+            } else { card.addView(new View(act), new LinearLayout.LayoutParams(1, UiKit.dp(act, 8))); }
+
+            LinearLayout acts = new LinearLayout(act); acts.setOrientation(LinearLayout.HORIZONTAL);
+            acts.addView(actionBtn(act, "Call", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.dialPhone(act, cu.phone); } }), actMargin(act));
+            acts.addView(actionBtn(act, "WhatsApp", EnquiryDialogs.waBg(p), EnquiryDialogs.waFg(p), 0, new View.OnClickListener() { @Override public void onClick(View v) { EnquiryDialogs.openWhatsApp(act, cu.phone, "Hello " + cu.name + ","); } }), actMargin(act));
+            acts.addView(actionBtn(act, "Edit", p.inputBg, p.text, p.border, new View.OnClickListener() { @Override public void onClick(View v) { showEditCustomerDialog(act, p, cu, reload, onChanged); } }), actMargin(act));
+            int errBg = Color.argb(p.isLight ? 30 : 48, Color.red(p.err), Color.green(p.err), Color.blue(p.err));
+            acts.addView(actionBtn(act, "Delete", errBg, p.err, 0, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    new AlertDialog.Builder(act, EnquiryDialogs.dialogTheme(p)).setTitle("Delete Customer?")
+                            .setMessage("Remove " + cu.name + " from team cloud?").setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface d, int w) {
+                                    TeamAdminSync.updateCustomerAsync(cu, true, new TeamAdminSync.OpCallback() {
+                                        @Override public void onResult(boolean ok, String err) { toast(act, ok ? "Deleted" : "Failed: " + err); if (ok) { reload.run(); if (onChanged != null) onChanged.run(); } }
+                                    });
+                                }
+                            }).show();
+                }
+            }));
+            card.addView(acts);
+            cardsBox.addView(card, UiKit.fullWidthLp(act, 10));
+        }
     }
 }
