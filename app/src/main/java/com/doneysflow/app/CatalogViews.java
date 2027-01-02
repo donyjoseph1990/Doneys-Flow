@@ -1628,7 +1628,7 @@ public class CatalogViews {
         LinearLayout shHost = new LinearLayout(act); shHost.setOrientation(LinearLayout.VERTICAL);
         boolean incSh = db != null && (!q.isEmpty() || !"Favorite".equalsIgnoreCase(activeFilter));
         int[] shCnt = incSh ? SharedCustomerHelper.renderSectionFiltered(act, db, catalog, shHost, shCb, onChanged, q, allowFetch) : new int[]{0, 0};
-        java.util.Set<String> hideSh = (incSh && db != null) ? SharedCustomerHelper.activePhoneSet(db) : new java.util.HashSet<String>();
+        java.util.Set<String> hideSh = (incSh && db != null) ? SharedCustomerHelper.activePhoneSet(act, db) : new java.util.HashSet<String>();
         java.util.Set<String> seenAll = new java.util.HashSet<String>(), seenSh = new java.util.HashSet<String>();
         java.util.List<CatalogStore.Customer> uniqAll = new java.util.ArrayList<CatalogStore.Customer>();
         for (int i = 0; i < all.size(); i++) {

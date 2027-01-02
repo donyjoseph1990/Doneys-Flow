@@ -66,10 +66,10 @@ public class SharedCustomerHelper {
     if (db == null || host == null) return;
     ThemeEngine.Palette p = ThemeEngine.current(act);
     boolean isAdmin = TeamAdminSync.isAdmin(act, db);
-    List<SharedCust> list = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    List<SharedCust> list = filterVisible(act, db, readLocal(db, "WHERE COALESCE(deleted,0)=0"), isAdmin);
     fetchIfStale(act, db, false, onChanged);
     LinearLayout hdr = new LinearLayout(act); hdr.setOrientation(LinearLayout.HORIZONTAL); hdr.setGravity(Gravity.CENTER_VERTICAL);
-    TextView t = new TextView(act); t.setText("Team Shared Customers (" + list.size() + ")");
+    TextView t = new TextView(act); t.setText((isAdmin ? "Team Shared Customers" : "Allotted Customers") + " (" + list.size() + ")");
     t.setTextColor(p.accent); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
     t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
     hdr.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -78,7 +78,7 @@ public class SharedCustomerHelper {
     }));
     host.addView(hdr, UiKit.fullWidthLp(act, 8));
     if (list.isEmpty()) {
-      TextView em = new TextView(act); em.setText("No shared customers yet.");
+      TextView em = new TextView(act); em.setText(isAdmin ? "No shared customers yet." : "No customers allotted to you yet.");
       em.setTextColor(p.muted); em.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
       host.addView(em, UiKit.fullWidthLp(act, 8));
     } else {
@@ -420,7 +420,7 @@ public class SharedCustomerHelper {
     if (db == null || host == null) return new int[]{0, 0};
     String q = safe(rawQ); ThemeEngine.Palette p = ThemeEngine.current(act);
     boolean isAdmin = TeamAdminSync.isAdmin(act, db);
-    List<SharedCust> rawAll = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    List<SharedCust> rawAll = filterVisible(act, db, readLocal(db, "WHERE COALESCE(deleted,0)=0"), isAdmin);
     List<SharedCust> all = new ArrayList<SharedCust>();
     Set<String> seen = new HashSet<String>();
     for (int i = 0; i < rawAll.size(); i++) {
@@ -433,7 +433,7 @@ public class SharedCustomerHelper {
     for (int i = 0; i < all.size(); i++) if (matchesQuery(all.get(i), q)) shown.add(all.get(i));
     if (!q.isEmpty() && shown.isEmpty()) return new int[]{0, all.size()};
     LinearLayout hdr = new LinearLayout(act); hdr.setOrientation(LinearLayout.HORIZONTAL); hdr.setGravity(Gravity.CENTER_VERTICAL);
-    TextView t = new TextView(act); t.setText("Team Shared Customers (" + (q.isEmpty() ? all.size() : shown.size()) + ")");
+    TextView t = new TextView(act); t.setText((isAdmin ? "Team Shared Customers" : "Allotted Customers") + " (" + (q.isEmpty() ? all.size() : shown.size()) + ")");
     t.setTextColor(p.accent); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
     hdr.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
     hdr.addView(pill(act, "\u21BB Refresh", p.inputBg, p.accent, p.border, new View.OnClickListener() {
@@ -441,7 +441,7 @@ public class SharedCustomerHelper {
     }));
     host.addView(hdr, UiKit.fullWidthLp(act, 8));
     if (shown.isEmpty()) {
-      TextView em = new TextView(act); em.setText("No shared customers yet.");
+      TextView em = new TextView(act); em.setText(isAdmin ? "No shared customers yet." : "No customers allotted to you yet.");
       em.setTextColor(p.muted); em.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); host.addView(em, UiKit.fullWidthLp(act, 8));
     } else {
       for (int i = 0; i < shown.size(); i++) host.addView(buildCard(act, db, catalog, p, shown.get(i), isAdmin, enqCb, onChanged), UiKit.fullWidthLp(act, 8));
@@ -455,9 +455,11 @@ public class SharedCustomerHelper {
     if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
     return d;
   }
-  public static Set<String> activePhoneSet(UserDb db) {
+  public static Set<String> activePhoneSet(UserDb db) { return activePhoneSet(null, db); }
+  public static Set<String> activePhoneSet(Context ctx, UserDb db) {
     Set<String> out = new HashSet<String>();
-    List<SharedCust> list = readLocal(db, "WHERE COALESCE(deleted,0)=0");
+    boolean isAdmin = ctx != null && TeamAdminSync.isAdmin(ctx, db);
+    List<SharedCust> list = filterVisible(ctx, db, readLocal(db, "WHERE COALESCE(deleted,0)=0"), isAdmin);
     for (int i = 0; i < list.size(); i++) {
       String np = normPhone(list.get(i).phone);
       if (np.length() >= 9) out.add(np);
@@ -474,5 +476,20 @@ public class SharedCustomerHelper {
       if (np.equals(normPhone(s.phone))) return s;
     }
     return null;
+  }
+  private static boolean isVisibleToUser(Context ctx, UserDb db, SharedCust sc, boolean isAdmin) {
+    if (isAdmin) return true;
+    if (db == null || sc == null) return false;
+    String myKey = safe(UserDb.computeOwnerKey(db.getSessionPhone(), db.getSessionEmail()));
+    String toKey = safe(sc.allottedToKey);
+    return !myKey.isEmpty() && !toKey.isEmpty() && myKey.equalsIgnoreCase(toKey);
+  }
+  private static List<SharedCust> filterVisible(Context ctx, UserDb db, List<SharedCust> src, boolean isAdmin) {
+    if (isAdmin) return src;
+    List<SharedCust> out = new ArrayList<SharedCust>();
+    for (int i = 0; i < src.size(); i++) {
+      if (isVisibleToUser(ctx, db, src.get(i), false)) out.add(src.get(i));
+    }
+    return out;
   }
 }
